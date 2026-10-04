@@ -50,7 +50,7 @@ const shown = computed(() => (filter.value === 'unread' ? messages.value.filter(
 
 <style scoped>
 .linkcard { background: var(--brand); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; color: #fff; }
-.pill { background: rgba(255,255,255,.16); border-radius: 12px; padding: 0 14px; min-height: 44px; display: flex; align-items: center; font-weight: 700; word-break: break-all; }
+.pill { background: rgba(255,255,255,.16); border-radius: 12px; padding: 0 14px; min-height: 44px; display: flex; align-items: center; font-weight: 700; overflow-wrap: anywhere; font-size: clamp(14px, 4.4vw, 18px); }
 .share { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex: none; }
 .chip { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: 700 14px 'DM Sans', sans-serif; cursor: pointer; }
 .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }

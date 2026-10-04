@@ -91,6 +91,6 @@ async function resend() {
 </template>
 
 <style scoped>
-.code { width: 48px; height: 60px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; text-align: center; font: 700 26px 'Bricolage Grotesque', sans-serif; color: var(--ink); padding: 0; }
+.code { flex: 1; min-width: 0; max-width: 52px; height: 60px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; text-align: center; font: 700 26px 'Bricolage Grotesque', sans-serif; color: var(--ink); padding: 0; }
 .code:focus { border: 2.5px solid var(--brand); outline: none; }
 </style>

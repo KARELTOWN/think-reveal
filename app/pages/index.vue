@@ -8,6 +8,8 @@ const faq = [
 useSeoMeta({
   title: 'Reçois de vrais messages anonymes',
   description: "ThinkReveal : partage ton lien, reçois de vrais messages anonymes (pas de faux !) et transforme-les en images à publier. Ce qu'ils pensent est révélé.",
+  ogTitle: "ThinkReveal : ce qu'ils pensent est révélé",
+  ogDescription: 'Partage ton lien, reçois de vrais messages anonymes et publie-les en image.',
   robots: 'index, follow',
 })
 const site = useRuntimeConfig().public.siteUrl.replace(/\/$/, '')

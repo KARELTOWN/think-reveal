@@ -43,6 +43,6 @@ const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, ur
 <style scoped>
 .card { background: var(--brand); border-radius: 26px; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; color: #fff; }
 .av { width: 48px; height: 48px; border-radius: 50%; background: var(--sun); color: var(--ink); display: flex; align-items: center; justify-content: center; font: 800 20px 'Bricolage Grotesque', sans-serif; }
-.pill { background: rgba(255,255,255,.16); border-radius: 14px; padding: 0 16px; min-height: 52px; display: flex; align-items: center; font-size: 18px; font-weight: 700; word-break: break-all; }
+.pill { background: rgba(255,255,255,.16); border-radius: 14px; padding: 0 16px; min-height: 52px; display: flex; align-items: center; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; font-size: clamp(14px, 4.4vw, 18px); }
 .toast { background: var(--ink); color: #fff; border-radius: 14px; padding: 14px 16px; font-weight: 700; }
 </style>
