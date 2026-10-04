@@ -35,6 +35,8 @@ npm run worker                  # dans un 2e terminal : envoie les mails
 
 ## Mails : réessais
 
+Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).
+
 Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentielle (5 s, 10 s, 20 s, 40 s). Si le serveur SMTP est indisponible, les mails partent dès son retour.
 
 ## Branches
@@ -44,7 +46,7 @@ Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentiell
 | `develop` | Branche par défaut : toutes les fonctionnalités y sont mergées |
 | `staging` | Pré-production |
 | `production` | Production |
-| `feat/*`, `fix/*` | Une branche par fonctionnalité, créée depuis `develop` à jour |
+| `feat/*`, `fix/*` | Une branche par fonctionnalité, créée depuis `develop` à jour, mergée sur `develop` **via pull request** |
 
 Aucun fichier `.env` n'est versionné (seulement `.env.example`).
 
