@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer, boolean, index } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, timestamp, integer, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -29,11 +29,24 @@ export const messages = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
-    // Empreinte (non réversible) de l'expéditeur : sert uniquement à limiter le spam, jamais affichée.
-    senderHash: text('sender_hash').notNull(),
+    // HMAC (non réversible) de l'expéditeur : limite le spam et permet le blocage, jamais affichée.
+    // Supprimée (NULL) après 24 h, sauf si le message est signalé.
+    senderHash: text('sender_hash'),
     readAt: timestamp('read_at', { withTimezone: true }),
     reported: boolean('reported').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('messages_user_idx').on(t.userId, t.createdAt)],
+)
+
+/** Expéditeurs bloqués pour un destinataire, à la suite d'un signalement. */
+export const blockedSenders = pgTable(
+  'blocked_senders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    senderHash: text('sender_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('blocked_senders_user_sender_idx').on(t.userId, t.senderHash)],
 )
