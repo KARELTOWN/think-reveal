@@ -28,3 +28,15 @@ describe('otp', () => {
     await expect(issueCode('e@f.com')).rejects.toThrow(/Attends/)
   })
 })
+
+import { renderMail } from '../server/utils/mailTemplate'
+describe('mail template', () => {
+  it('échappe le HTML et produit une version texte', () => {
+    const { html, text } = renderMail({ title: 'A <b>', paragraphs: ['x & y'], code: '123456', cta: { label: 'Go', url: 'https://t.co/?a=1&b=2' } })
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('x &amp; y')
+    expect(html).toContain('THR')
+    expect(text).toContain('123456')
+    expect(text).toContain('https://t.co/?a=1&b=2')
+  })
+})
