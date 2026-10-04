@@ -1,6 +1,7 @@
 import { and, eq, gt, count } from 'drizzle-orm'
 import { getDb, schema } from '../../db'
-import { senderHash } from '../../utils/sender'
+import { senderHash, maybePurgeSenderHashes } from '../../utils/privacy'
+import { isSenderBlocked } from '../../utils/moderation'
 import { scheduleNewMessagesMail } from '../../queue/mail'
 import { publishToUser } from '../../utils/realtime'
 
@@ -18,6 +19,8 @@ export default defineEventHandler(async (event) => {
   const [u] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, username)).limit(1)
   if (!u) throw createError({ statusCode: 404, statusMessage: 'Utilisateur introuvable.' })
   const hash = senderHash(event)
+  maybePurgeSenderHashes()
+  if (await isSenderBlocked(u.id, hash)) throw createError({ statusCode: 403, statusMessage: 'Tu ne peux plus envoyer de message à ce lien.' })
   const [{ n }] = await db
     .select({ n: count() })
     .from(schema.messages)

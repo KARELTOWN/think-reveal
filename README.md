@@ -42,6 +42,15 @@ Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker*
 3. Notification de nouveau message : elle part après `NOTIFY_DELAY_MS` (10 s en dev avec `.env.example`, 5 min par défaut).
 4. Le worker lit `.env` (`DATABASE_URL`, `SMTP_*`, `REDIS_URL`) : relance-le après toute modification.
 
+## Confidentialité des expéditeurs et signalement
+
+- Pour chaque message, seule une empreinte est gardée : `HMAC-SHA256(SENDER_HASH_SECRET, IP | navigateur)` (IPv6 réduite à son /64). Jamais l'IP en clair, jamais affichée ni envoyée au navigateur.
+- Elle sert à limiter le spam (5 messages / 10 min) et à bloquer.
+- **Suppression après 24 h**, sauf pour les messages signalés (tâche horaire du worker, avec un filet de sécurité côté app).
+- **Signaler un message bloque son expéditeur** pour ce destinataire : il reçoit une erreur 403 s'il réessaie. Le blocage repose sur l'empreinte : un message de plus de 24 h non signalé n'en a plus, donc on ne peut plus bloquer à partir de lui (l'interface le dit).
+- `SENDER_HASH_SECRET` (32 caractères minimum, distincte de `NUXT_SESSION_PASSWORD`) est obligatoire. La changer invalide les empreintes existantes.
+- L'IP est lue dans `X-Forwarded-For` quand il est présent.
+
 ## Mails : réessais
 
 Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).

@@ -1,10 +1,8 @@
-import { and, eq } from 'drizzle-orm'
-import { getDb, schema } from '../../../db'
+import { reportMessage } from '../../../utils/moderation'
 
 export default defineEventHandler(async (event) => {
   const { user } = await requireUserSession(event)
-  const id = getRouterParam(event, 'id')!
-  const db = await getDb()
-  await db.update(schema.messages).set({ reported: true }).where(and(eq(schema.messages.id, id), eq(schema.messages.userId, user.id)))
-  return { ok: true }
+  const result = await reportMessage(user.id, getRouterParam(event, 'id')!)
+  if (!result.found) throw createError({ statusCode: 404, statusMessage: 'Message introuvable.' })
+  return { ok: true, blocked: result.blocked }
 })

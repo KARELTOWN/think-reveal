@@ -47,9 +47,11 @@ async function remove() {
   await navigateTo('/messages')
 }
 async function report() {
-  if (!confirm('Signaler ce message comme abusif ?')) return
-  await $fetch(`/api/messages/${id}/report`, { method: 'POST' })
-  status.value = 'Message signalé, merci.'
+  if (!confirm("Signaler ce message comme abusif ? L'expéditeur ne pourra plus t'écrire.")) return
+  const res = await $fetch<{ blocked: boolean }>(`/api/messages/${id}/report`, { method: 'POST' })
+  status.value = res.blocked
+    ? "Message signalé. L'expéditeur ne peut plus t'écrire."
+    : "Message signalé. Trop ancien (plus de 24 h) pour bloquer l'expéditeur."
 }
 </script>
 
