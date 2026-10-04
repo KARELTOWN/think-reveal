@@ -12,7 +12,13 @@ export default defineEventHandler(async (event) => {
   const db = await getDb()
   const [taken] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, name)).limit(1)
   if (taken && taken.id !== session.user.id) throw createError({ statusCode: 409, statusMessage: 'Ce pseudo est déjà pris.' })
-  await db.update(schema.users).set({ username: name }).where(eq(schema.users.id, session.user.id))
+  try {
+    await db.update(schema.users).set({ username: name }).where(eq(schema.users.id, session.user.id))
+  } catch (e: any) {
+    // Course entre deux demandes : la contrainte unique de la base fait foi.
+    if (e?.code === '23505' || e?.cause?.code === '23505') throw createError({ statusCode: 409, statusMessage: 'Ce pseudo est déjà pris.' })
+    throw e
+  }
   await setUserSession(event, { user: { ...session.user, username: name } })
   return { username: name }
 })

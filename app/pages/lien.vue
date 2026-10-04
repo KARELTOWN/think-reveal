@@ -1,0 +1,48 @@
+<script setup lang="ts">
+definePageMeta({ middleware: 'auth' })
+useSeoMeta({ title: 'Mon lien', robots: 'noindex' })
+const { user } = useUserSession()
+const { url, display, copied, copy } = useShareLink()
+const text = computed(() => `Envoie-moi un message anonyme : ${url.value}`)
+const targets = computed(() => [
+  { name: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(text.value)}` },
+  { name: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(url.value)}&text=${encodeURIComponent('Envoie-moi un message anonyme')}` },
+  { name: 'X', href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text.value)}` },
+])
+const canShare = ref(false)
+onMounted(() => (canShare.value = !!navigator.share))
+const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, url: url.value }).catch(() => {})
+</script>
+
+<template>
+  <main class="screen" style="gap:20px;padding-top:28px">
+    <h1 style="margin:0;font-size:32px;font-weight:800">Mon lien</h1>
+    <p class="muted" style="margin:0;font-size:16px;line-height:1.45">Partage-le dans ta bio ou en story. Chaque personne qui l'ouvre peut t'écrire sans que tu saches qui c'est.</p>
+    <section class="card">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="av">{{ user?.username?.[0]?.toUpperCase() }}</div>
+        <div class="stack"><b class="d" style="font-size:20px">@{{ user?.username }}</b><span style="font-size:13px;opacity:.85">Envoie-moi un message anonyme</span></div>
+      </div>
+      <div class="pill">{{ display }}</div>
+      <button class="btn sun" @click="copy">{{ copied ? 'Lien copié ✓' : 'Copier le lien' }}</button>
+    </section>
+    <div v-if="copied" class="toast" role="status">Lien copié dans le presse-papiers</div>
+    <div class="stack" style="gap:12px">
+      <span class="muted" style="font-size:13px;font-weight:700">Partager sur</span>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+        <a v-for="t in targets" :key="t.name" :href="t.href" target="_blank" rel="noopener" class="btn sec" style="min-height:48px;font-size:14px">{{ t.name }}</a>
+        <button v-if="canShare" class="btn sec" style="min-height:48px;font-size:14px" @click="share">Plus…</button>
+      </div>
+    </div>
+    <NuxtLink :to="`/${user?.username}`" class="btn sec">Voir ma page publique</NuxtLink>
+    <div style="flex:1" />
+    <AppTabs />
+  </main>
+</template>
+
+<style scoped>
+.card { background: var(--brand); border-radius: 26px; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; color: #fff; }
+.av { width: 48px; height: 48px; border-radius: 50%; background: var(--sun); color: var(--ink); display: flex; align-items: center; justify-content: center; font: 800 20px 'Bricolage Grotesque', sans-serif; }
+.pill { background: rgba(255,255,255,.16); border-radius: 14px; padding: 0 16px; min-height: 52px; display: flex; align-items: center; font-size: 18px; font-weight: 700; word-break: break-all; }
+.toast { background: var(--ink); color: #fff; border-radius: 14px; padding: 14px 16px; font-weight: 700; }
+</style>

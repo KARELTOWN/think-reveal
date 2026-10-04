@@ -1,0 +1,60 @@
+<script setup lang="ts">
+const username = String(useRoute().params.username).toLowerCase()
+const { data: owner, error: notFound } = await useFetch(`/api/public/${username}`)
+if (notFound.value) throw createError({ statusCode: 404, statusMessage: 'Page introuvable', fatal: true })
+useSeoMeta({
+  title: `Envoie un message anonyme à @${username}`,
+  description: `Écris un message anonyme à @${username} sur ThinkReveal. Ce qu'ils pensent est révélé.`,
+  robots: 'noindex',
+})
+const body = ref('')
+const error = ref('')
+const loading = ref(false)
+async function send() {
+  error.value = ''
+  loading.value = true
+  try {
+    await $fetch(`/api/public/${username}`, { method: 'POST', body: { body: body.value } })
+    await navigateTo(`/${username}/envoye`)
+  } catch (e: any) {
+    error.value = e?.data?.statusMessage || "Impossible d'envoyer le message."
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="pub">
+    <div class="in-pub">
+      <div class="stack" style="align-items:center;gap:10px;text-align:center">
+        <div class="av">{{ username[0]?.toUpperCase() }}</div>
+        <span class="d" style="font-size:22px;font-weight:800">@{{ owner?.username }}</span>
+      </div>
+      <div class="panel">
+        <div class="head"><h1 style="margin:0;font-size:20px;font-weight:800">Envoie-moi un message anonyme</h1></div>
+        <form class="stack" style="padding:16px 20px 20px;gap:12px" @submit.prevent="send">
+          <label for="m" class="sr">Ton message</label>
+          <textarea id="m" v-model="body" maxlength="500" placeholder="Écris ton message ici…" required />
+          <div class="muted" style="display:flex;justify-content:space-between;font-size:13px"><span>Anonyme, @{{ owner?.username }} ne saura pas qui tu es.</span><span>{{ body.length }} / 500</span></div>
+          <p v-if="error" class="err" role="alert">{{ error }}</p>
+          <button class="btn dark" type="submit" :disabled="loading || !body.trim()">{{ loading ? 'Envoi…' : 'Envoyer' }}</button>
+        </form>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.45;text-align:center">Sois respectueux. Les messages de harcèlement ou de haine peuvent être signalés et leur auteur bloqué.</p>
+      <div style="flex:1" />
+      <NuxtLink to="/" class="cta">Reçois toi aussi des messages <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg></NuxtLink>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.pub { background: var(--brand); min-height: 100dvh; color: #fff; }
+.in-pub { max-width: 480px; margin: 0 auto; min-height: 100dvh; padding: 44px 20px 24px; display: flex; flex-direction: column; gap: 20px; }
+.av { width: 72px; height: 72px; border-radius: 50%; background: var(--sun); color: var(--ink); display: flex; align-items: center; justify-content: center; font: 800 30px 'Bricolage Grotesque', sans-serif; }
+.panel { background: #fff; border-radius: 24px; overflow: hidden; color: var(--ink); }
+.head { background: var(--sun); padding: 16px 20px; }
+textarea { width: 100%; height: 170px; border: 0; resize: none; outline: 0; font: 500 18px/1.4 'DM Sans', sans-serif; color: var(--ink); padding: 0; }
+.cta { background: rgba(255,255,255,.16); color: #fff; border-radius: 18px; min-height: 56px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 700; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>

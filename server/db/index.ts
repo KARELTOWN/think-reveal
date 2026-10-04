@@ -1,34 +1,22 @@
 import { join } from 'node:path'
+import postgres from 'postgres'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import * as schema from './schema'
 
 const migrationsFolder = join(process.cwd(), 'server/db/migrations')
 
-type Db = Awaited<ReturnType<typeof create>>
-let instance: Promise<Db> | undefined
+let instance: ReturnType<typeof create> | undefined
 
-/**
- * Postgres si DATABASE_URL est défini (Docker / production),
- * sinon PGlite (Postgres embarqué, en mémoire) pour développer ou tester sans Docker.
- */
 async function create() {
   const url = process.env.DATABASE_URL
-  if (url) {
-    const { default: postgres } = await import('postgres')
-    const { drizzle } = await import('drizzle-orm/postgres-js')
-    const { migrate } = await import('drizzle-orm/postgres-js/migrator')
-    const db = drizzle(postgres(url), { schema })
-    await migrate(db, { migrationsFolder })
-    return db as any
-  }
-  const { PGlite } = await import('@electric-sql/pglite')
-  const { drizzle } = await import('drizzle-orm/pglite')
-  const { migrate } = await import('drizzle-orm/pglite/migrator')
-  const db = drizzle(new PGlite(process.env.PGLITE_DIR), { schema })
+  if (!url) throw new Error('DATABASE_URL manquant : lance PostgreSQL avec `docker compose up -d postgres` et copie .env.example vers .env.')
+  const db = drizzle(postgres(url), { schema })
   await migrate(db, { migrationsFolder })
-  return db as any
+  return db
 }
 
-export function getDb(): Promise<ReturnType<typeof import('drizzle-orm/postgres-js').drizzle<typeof schema>>> {
+export function getDb() {
   return (instance ??= create())
 }
 
