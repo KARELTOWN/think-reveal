@@ -1,6 +1,9 @@
 import { Worker } from 'bullmq'
 import nodemailer from 'nodemailer'
-import { MAIL_QUEUE, createRedis, type MailJob } from '../server/queue/mail'
+import { and, eq, gt, count } from 'drizzle-orm'
+import { MAIL_QUEUE, NOTIFY_QUEUE, createRedis, enqueueMail, type MailJob, type NotifyJob } from '../server/queue/mail'
+import { getDb, schema } from '../server/db'
+import { buildNewMessagesMail } from '../server/utils/notifyMail'
 
 const transport = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'localhost',
@@ -23,13 +26,33 @@ const worker = new Worker<MailJob>(
   { connection: createRedis(), concurrency: 5 },
 )
 
+/** Envoie un seul mail récapitulant les messages reçus depuis la dernière notification. */
+const notifyWorker = new Worker<NotifyJob>(
+  NOTIFY_QUEUE,
+  async (job) => {
+    const db = await getDb()
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, job.data.userId)).limit(1)
+    if (!user) return
+    const since = user.notifiedAt ?? new Date(0)
+    const [{ n }] = await db
+      .select({ n: count() })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.userId, user.id), gt(schema.messages.createdAt, since)))
+    if (!n) return
+    await enqueueMail({ to: user.email, ...buildNewMessagesMail(n, process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000') })
+    await db.update(schema.users).set({ notifiedAt: new Date() }).where(eq(schema.users.id, user.id))
+  },
+  { connection: createRedis(), concurrency: 5 },
+)
+notifyWorker.on('failed', (job, err) => console.error(`[notify] échec (${job?.id}) : ${err.message}`))
+
 worker.on('completed', (job) => console.log(`[mail] envoyé (${job.id})`))
 worker.on('failed', (job, err) =>
   console.error(`[mail] échec tentative ${job?.attemptsMade}/${job?.opts.attempts} (${job?.id}) : ${err.message}`),
 )
 
 const stop = async () => {
-  await worker.close()
+  await Promise.all([worker.close(), notifyWorker.close()])
   process.exit(0)
 }
 process.on('SIGINT', stop)

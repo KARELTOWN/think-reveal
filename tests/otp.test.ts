@@ -40,3 +40,13 @@ describe('mail template', () => {
     expect(text).toContain('https://t.co/?a=1&b=2')
   })
 })
+
+import { buildNewMessagesMail } from '../server/utils/notifyMail'
+describe('notification groupée', () => {
+  it('singulier / pluriel, sans contenu de message', () => {
+    expect(buildNewMessagesMail(1, 'https://thr.app').subject).toMatch(/un nouveau message/)
+    const m = buildNewMessagesMail(4, 'https://thr.app/')
+    expect(m.subject).toContain('4 nouveaux messages')
+    expect(m.html).toContain('https://thr.app/messages')
+  })
+})
