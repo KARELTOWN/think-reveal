@@ -3,9 +3,11 @@ definePageMeta({ middleware: 'auth' })
 useSeoMeta({ title: 'Messages reçus', robots: 'noindex' })
 const { user } = useUserSession()
 const { display, copied, copy } = useShareLink()
-const { data: messages } = await useFetch('/api/messages', { default: () => [] })
+const { data: messages, refresh } = await useFetch('/api/messages', { default: () => [] })
+useRealtime({ onMessage: refresh, onReconnect: refresh })
 const filter = ref<'all' | 'unread'>('all')
 const unread = computed(() => messages.value.filter((m) => !m.readAt).length)
+useHead(() => ({ title: unread.value ? `(${unread.value}) Messages reçus` : 'Messages reçus' }))
 const shown = computed(() => (filter.value === 'unread' ? messages.value.filter((m) => !m.readAt) : messages.value))
 </script>
 
