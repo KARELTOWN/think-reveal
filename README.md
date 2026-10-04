@@ -23,9 +23,10 @@ Nuxt 4 (Nitro = API intégrée, pas de backend séparé) · PostgreSQL + Drizzle
 cp .env.example .env
 docker compose up -d            # postgres, redis, mailpit
 npm install
-npm run dev                     # http://localhost:3000
-npm run worker                  # dans un 2e terminal : envoie les mails
+npm run dev:all                 # app (http://localhost:3000) + worker d'envoi des mails
 ```
+
+Ou séparément : `npm run dev` et, dans un 2e terminal, `npm run worker`. Le worker est indispensable : sans lui, aucun mail (donc aucun code de connexion) n'est envoyé.
 
 - Mails de test : http://localhost:8025 (Mailpit)
 - Les migrations sont appliquées automatiquement au démarrage. Après un changement de `server/db/schema.ts` : `npm run db:generate`.
