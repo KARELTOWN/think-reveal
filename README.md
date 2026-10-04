@@ -33,6 +33,14 @@ npm run worker                  # dans un 2e terminal : envoie les mails
 - Tout lancer en conteneurs : `docker compose --profile full up --build`.
 - Google (optionnel) : renseigne `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`, redirection `/auth/google`.
 
+## Je ne reçois pas les mails
+
+Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker** qui l'envoie.
+1. Le worker tourne-t-il ? (`npm run worker`, il affiche `[mail] worker démarré` puis `[mail] envoyé`.)
+2. Redis et Mailpit sont-ils démarrés ? (`docker compose ps`.) Les mails arrivent dans Mailpit : http://localhost:8025, pas dans une vraie boîte.
+3. Notification de nouveau message : elle part après `NOTIFY_DELAY_MS` (10 s en dev avec `.env.example`, 5 min par défaut).
+4. Le worker lit `.env` (`DATABASE_URL`, `SMTP_*`, `REDIS_URL`) : relance-le après toute modification.
+
 ## Mails : réessais
 
 Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).
