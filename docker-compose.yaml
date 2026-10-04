@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-thr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thr}
+      POSTGRES_DB: ${POSTGRES_DB:-thr}
+    ports: ['5432:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-thr}']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # interface web des mails de test
+
+  directus:
+    image: directus/directus:11
+    ports: ['8055:8055']
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SECRET: ${DIRECTUS_SECRET:-change-me-secret}
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:-admin@thinkreveal.local}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:-admin-change-me}
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: directus
+      DB_USER: ${POSTGRES_USER:-thr}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-thr}
+      PUBLIC_URL: ${DIRECTUS_URL:-http://localhost:8055}
+      CORS_ENABLED: 'true'
+      CORS_ORIGIN: ${NUXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    volumes:
+      - directus_uploads:/directus/uploads
+
+  # Envoi des mails (BullMQ) : lance avec `docker compose --profile full up`
+  worker:
+    profiles: [full]
+    build: .
+    command: ['npm', 'run', 'worker']
+    env_file: [.env]
+    environment:
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+    depends_on: [redis, mailpit]
+
+  app:
+    profiles: [full]
+    build: .
+    command: ['node', '.output/server/index.mjs']
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-thr}:${POSTGRES_PASSWORD:-thr}@postgres:5432/${POSTGRES_DB:-thr}
+      REDIS_URL: redis://redis:6379
+      DIRECTUS_URL: http://directus:8055
+    ports: ['3000:3000']
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+volumes:
+  pgdata:
+  redisdata:
+  directus_uploads:
