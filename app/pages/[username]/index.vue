@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Un pseudo valide uniquement (3-20 : lettres, chiffres, _). Évite que /firebase-messaging-sw.js, /favicon.ico… soient pris pour un pseudo.
+definePageMeta({ validate: (route) => /^[a-zA-Z0-9_]{3,20}$/.test(String(route.params.username)) })
 const username = String(useRoute().params.username).toLowerCase()
 const { data: owner, error: notFound } = await useFetch(`/api/public/${username}`)
 if (notFound.value) throw createError({ statusCode: 404, statusMessage: 'Page introuvable', fatal: true })
