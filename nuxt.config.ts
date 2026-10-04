@@ -1,5 +1,5 @@
 export default defineNuxtConfig({
-  modules: ['nuxt-auth-utils'],
+  modules: ['nuxt-auth-utils', '@vite-pwa/nuxt'],
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
@@ -10,12 +10,44 @@ export default defineNuxtConfig({
       slogan: "Ce qu'ils pensent est révélé",
     },
   },
+  pwa: {
+    registerType: 'autoUpdate',
+    manifest: {
+      name: 'ThinkReveal',
+      short_name: 'THR',
+      description: "Ce qu'ils pensent est révélé : reçois de vrais messages anonymes.",
+      lang: 'fr',
+      start_url: '/messages',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'portrait',
+      background_color: '#F7F5FF',
+      theme_color: '#5B3DF5',
+      icons: [
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+      shortcuts: [{ name: 'Mon lien', url: '/lien' }],
+    },
+    workbox: {
+      // Pages rendues côté serveur et API : toujours le réseau (sessions, messages privés).
+      navigateFallback: undefined,
+      globPatterns: ['**/*.{js,css,svg,png,woff2}'],
+      runtimeCaching: [
+        { urlPattern: ({ url }: { url: URL }) => url.origin === 'https://fonts.gstatic.com', handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 20 } } },
+      ],
+    },
+    client: { installPrompt: true },
+    devOptions: { enabled: false },
+  },
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },
       titleTemplate: '%s · ThinkReveal',
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         {
@@ -23,7 +55,12 @@ export default defineNuxtConfig({
           href: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap',
         },
       ],
-      meta: [{ name: 'theme-color', content: '#5B3DF5' }],
+      meta: [
+        { name: 'theme-color', content: '#5B3DF5' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-title', content: 'ThinkReveal' },
+      ],
     },
   },
 })
