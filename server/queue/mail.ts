@@ -30,3 +30,23 @@ export function getMailQueue() {
 export async function enqueueMail(job: MailJob) {
   await getMailQueue().add('send', job, mailJobOptions)
 }
+
+export const NOTIFY_QUEUE = 'notify'
+export const NOTIFY_DELAY_MS = Number(process.env.NOTIFY_DELAY_MS ?? 5 * 60 * 1000)
+
+export interface NotifyJob {
+  userId: string
+}
+
+let notifyQueue: Queue<NotifyJob> | undefined
+export function getNotifyQueue() {
+  return (notifyQueue ??= new Queue<NotifyJob>(NOTIFY_QUEUE, { connection: createRedis() }))
+}
+
+/**
+ * Planifie un mail de notification dans NOTIFY_DELAY_MS. Tant qu'un envoi est en attente pour cet
+ * utilisateur (même jobId), les messages suivants n'en créent pas un autre : ils sont regroupés.
+ */
+export async function scheduleNewMessagesMail(userId: string) {
+  await getNotifyQueue().add('digest', { userId }, { jobId: `digest-${userId}`, delay: NOTIFY_DELAY_MS, removeOnComplete: true, removeOnFail: true })
+}
