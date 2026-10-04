@@ -9,8 +9,7 @@
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "worker": "node --import tsx worker/index.ts",
-    "db:generate": "drizzle-kit generate",
-    "directus:setup": "node scripts/directus-setup.mjs"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@vite-pwa/nuxt": "^1.1.1",
