@@ -1,5 +1,5 @@
 {
-  "id": "5ca53cf5-0beb-40ce-8c0d-274db120dac2",
+  "id": "c2c174df-38c5-49d0-b859-386c79e7675c",
   "prevId": "b4b230fe-4415-40e4-acaf-f19bef22571b",
   "version": "7",
   "dialect": "postgresql",
@@ -195,6 +195,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "google_id": {
+          "name": "google_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notified_at": {
+          "name": "notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -219,6 +231,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "username"
+          ]
+        },
+        "users_google_id_unique": {
+          "name": "users_google_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "google_id"
           ]
         }
       },

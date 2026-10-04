@@ -23,16 +23,27 @@ Nuxt 4 (Nitro = API intégrée, pas de backend séparé) · PostgreSQL + Drizzle
 cp .env.example .env
 docker compose up -d            # postgres, redis, mailpit
 npm install
-npm run dev                     # http://localhost:3000
-npm run worker                  # dans un 2e terminal : envoie les mails
+npm run dev:all                 # app (http://localhost:3000) + worker d'envoi des mails
 ```
+
+Ou séparément : `npm run dev` et, dans un 2e terminal, `npm run worker`. Le worker est indispensable : sans lui, aucun mail (donc aucun code de connexion) n'est envoyé.
 
 - Mails de test : http://localhost:8025 (Mailpit)
 - Les migrations sont appliquées automatiquement au démarrage. Après un changement de `server/db/schema.ts` : `npm run db:generate`.
 - Tests : `npm test` (nécessite PostgreSQL via `DATABASE_URL`).
 - Tout lancer en conteneurs : `docker compose --profile full up --build`.
 
+## Je ne reçois pas les mails
+
+Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker** qui l'envoie.
+1. Le worker tourne-t-il ? (`npm run worker`, il affiche `[mail] worker démarré` puis `[mail] envoyé`.)
+2. Redis et Mailpit sont-ils démarrés ? (`docker compose ps`.) Les mails arrivent dans Mailpit : http://localhost:8025, pas dans une vraie boîte.
+3. Notification de nouveau message : elle part après `NOTIFY_DELAY_MS` (10 s en dev avec `.env.example`, 5 min par défaut).
+4. Le worker lit `.env` (`DATABASE_URL`, `SMTP_*`, `REDIS_URL`) : relance-le après toute modification.
+
 ## Mails : réessais
+
+Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).
 
 Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentielle (5 s, 10 s, 20 s, 40 s). Si le serveur SMTP est indisponible, les mails partent dès son retour.
 
@@ -43,7 +54,7 @@ Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentiell
 | `develop` | Branche par défaut : toutes les fonctionnalités y sont mergées |
 | `staging` | Pré-production |
 | `production` | Production |
-| `feat/*`, `fix/*` | Une branche par fonctionnalité, créée depuis `develop` à jour |
+| `feat/*`, `fix/*` | Une branche par fonctionnalité, créée depuis `develop` à jour, mergée sur `develop` **via pull request** |
 
 Aucun fichier `.env` n'est versionné (seulement `.env.example`).
 
