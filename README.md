@@ -6,7 +6,7 @@ Application de messages anonymes **réels** : tu partages ton lien, les gens t'�
 
 ## Fonctionnalités
 
-- Connexion **sans mot de passe** : email + code à 6 chiffres (ou Google). Pseudo unique choisi à la première connexion.
+- Connexion **sans mot de passe** : email + code à 6 chiffres. Pseudo unique choisi à la première connexion.
 - Lien personnel `/<pseudo>` + page publique d'envoi anonyme (limite anti-spam, 500 caractères).
 - Boîte de réception : lus / non lus, suppression, signalement.
 - Message → image 1080×1920 (4 couleurs de fond), téléchargement ou partage natif.
@@ -31,7 +31,6 @@ npm run worker                  # dans un 2e terminal : envoie les mails
 - Les migrations sont appliquées automatiquement au démarrage. Après un changement de `server/db/schema.ts` : `npm run db:generate`.
 - Tests : `npm test` (nécessite PostgreSQL via `DATABASE_URL`).
 - Tout lancer en conteneurs : `docker compose --profile full up --build`.
-- Google (optionnel) : renseigne `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`, redirection `/auth/google`.
 
 ## Mails : réessais
 

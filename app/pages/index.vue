@@ -62,8 +62,6 @@ async function submit() {
       </div>
       <p v-if="error" class="err" role="alert">{{ error }}</p>
       <button class="btn pri" type="submit" :disabled="loading">{{ loading ? 'Envoi…' : 'Recevoir mon code' }}</button>
-      <div class="muted" style="display:flex;align-items:center;gap:12px;font-size:13px"><span style="flex:1;height:1px;background:var(--line)" />ou<span style="flex:1;height:1px;background:var(--line)" /></div>
-      <a class="btn sec" href="/auth/google"><GoogleIcon /> Continuer avec Google</a>
     </form>
     <div style="flex:1" />
     <p class="muted" style="margin:0;text-align:center;font-size:13px;line-height:1.45">

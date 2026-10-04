@@ -62,13 +62,10 @@ export async function verifyCode(rawEmail: string, code: string) {
   return findOrCreateUser(email)
 }
 
-export async function findOrCreateUser(email: string, googleId?: string) {
+export async function findOrCreateUser(email: string) {
   const db = await getDb()
   const [existing] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1)
-  if (existing) {
-    if (googleId && !existing.googleId) await db.update(schema.users).set({ googleId }).where(eq(schema.users.id, existing.id))
-    return existing
-  }
-  const [created] = await db.insert(schema.users).values({ email, googleId }).returning()
+  if (existing) return existing
+  const [created] = await db.insert(schema.users).values({ email }).returning()
   return created
 }
