@@ -14,13 +14,17 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
+    "bullmq": "^6.3.11",
     "drizzle-orm": "^0.45.3",
+    "ioredis": "^5.11.1",
+    "nodemailer": "^10.0.14",
     "nuxt": "^4.5.2",
     "postgres": "^3.4.9",
     "vue": "^3.5.43",
     "vue-router": "^5.3.1"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
