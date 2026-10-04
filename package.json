@@ -13,6 +13,7 @@
     "directus:setup": "node scripts/directus-setup.mjs"
   },
   "dependencies": {
+    "@vite-pwa/nuxt": "^1.1.1",
     "bullmq": "^6.3.11",
     "drizzle-orm": "^0.45.3",
     "ioredis": "^5.11.1",
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
     "drizzle-kit": "^0.31.11",
+    "sharp": "^0.35.5",
     "smtp-server": "^3.19.17",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

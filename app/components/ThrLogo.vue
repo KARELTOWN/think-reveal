@@ -6,7 +6,7 @@ withDefaults(defineProps<{ size?: number; slogan?: boolean; light?: boolean }>()
   <div class="logo" :style="{ '--s': size + 'px' }">
     <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="THR">
       <rect width="64" height="64" rx="18" :fill="light ? '#FFFFFF' : '#5B3DF5'" />
-      <text x="32" y="40" text-anchor="middle" font-family="Bricolage Grotesque, Arial, sans-serif" font-weight="800" font-size="24" :fill="light ? '#5B3DF5' : '#FFFFFF'">THR</text>
+      <path d="M9.5 26H20.5M15 26V46M26 26V46M37 26V46M26 36H37M43 46V26H48.5a5 5 0 0 1 0 10H43M48.5 36L53.5 46" fill="none" :stroke="light ? '#5B3DF5' : '#FFFFFF'" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
       <circle cx="52" cy="12" r="5" fill="#FFD84D" />
     </svg>
     <div v-if="slogan" class="txt" :class="{ light }">

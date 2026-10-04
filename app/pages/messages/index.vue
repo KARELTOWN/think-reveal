@@ -15,6 +15,7 @@ const shown = computed(() => (filter.value === 'unread' ? messages.value.filter(
       <h1 style="margin:0;font-size:32px;font-weight:800">Messages</h1>
       <span class="muted" style="font-size:14px;font-weight:700">@{{ user?.username }}</span>
     </div>
+    <InstallApp />
     <section class="linkcard" aria-label="Ton lien">
       <span style="font-size:13px;font-weight:700;opacity:.85">Ton lien pour recevoir des messages</span>
       <div class="pill">{{ display }}</div>
