@@ -1,0 +1,26 @@
+import { and, eq, gt, count } from 'drizzle-orm'
+import { getDb, schema } from '../../db'
+import { senderHash } from '../../utils/sender'
+
+const MAX_LEN = 500
+const WINDOW_MS = 10 * 60 * 1000
+const MAX_PER_WINDOW = 5
+
+export default defineEventHandler(async (event) => {
+  const username = String(getRouterParam(event, 'username')).toLowerCase()
+  const { body } = await readBody(event)
+  const text = String(body ?? '').trim()
+  if (!text) throw createError({ statusCode: 400, statusMessage: 'Écris un message.' })
+  if (text.length > MAX_LEN) throw createError({ statusCode: 400, statusMessage: `${MAX_LEN} caractères maximum.` })
+  const db = await getDb()
+  const [u] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, username)).limit(1)
+  if (!u) throw createError({ statusCode: 404, statusMessage: 'Utilisateur introuvable.' })
+  const hash = senderHash(event)
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.senderHash, hash), gt(schema.messages.createdAt, new Date(Date.now() - WINDOW_MS))))
+  if (n >= MAX_PER_WINDOW) throw createError({ statusCode: 429, statusMessage: 'Trop de messages envoyés, réessaie plus tard.' })
+  await db.insert(schema.messages).values({ userId: u.id, body: text, senderHash: hash })
+  return { ok: true }
+})
