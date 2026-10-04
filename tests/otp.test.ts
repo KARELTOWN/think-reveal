@@ -1,0 +1,30 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.stubGlobal('createError', (e: any) => Object.assign(new Error(e.statusMessage), e))
+const sent: any[] = []
+vi.mock('../server/queue/mail', () => ({ enqueueMail: async (j: any) => void sent.push(j) }))
+process.env.NUXT_SESSION_PASSWORD = 'x'.repeat(32)
+
+const { issueCode, verifyCode } = await import('../server/utils/otp')
+const code = () => /\b(\d{6})\b/.exec(sent.at(-1).text)![1]
+
+describe('otp', () => {
+  beforeEach(() => void (sent.length = 0))
+  it('envoie un code, le valide une fois et crée l’utilisateur', async () => {
+    await issueCode('A@B.com')
+    const u = await verifyCode('a@b.com', code())
+    expect(u.email).toBe('a@b.com')
+    await expect(verifyCode('a@b.com', code())).rejects.toThrow()
+  })
+  it('refuse un mauvais code et bloque après 5 essais', async () => {
+    await issueCode('c@d.com')
+    const good = code()
+    const bad = good === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 5; i++) await expect(verifyCode('c@d.com', bad)).rejects.toThrow()
+    await expect(verifyCode('c@d.com', good)).rejects.toThrow()
+  })
+  it('limite le renvoi de code', async () => {
+    await issueCode('e@f.com')
+    await expect(issueCode('e@f.com')).rejects.toThrow(/Attends/)
+  })
+})

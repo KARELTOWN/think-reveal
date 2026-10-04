@@ -1,4 +1,5 @@
 export default defineNuxtConfig({
+  modules: ['nuxt-auth-utils'],
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
