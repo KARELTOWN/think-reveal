@@ -2,6 +2,7 @@ import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { getDb, schema } from '../db'
 import { enqueueMail } from '../queue/mail'
+import { renderMail } from './mailTemplate'
 
 export const CODE_TTL_MS = 10 * 60 * 1000
 export const MAX_ATTEMPTS = 5
@@ -31,8 +32,13 @@ export async function issueCode(rawEmail: string) {
   await enqueueMail({
     to: email,
     subject: `${code} est ton code ThinkReveal`,
-    text: `Ton code de connexion ThinkReveal : ${code}\n\nIl est valable 10 minutes. Si tu n'as rien demandé, ignore ce message.`,
-    html: `<p>Ton code de connexion <b>ThinkReveal</b> :</p><p style="font-size:32px;font-weight:800;letter-spacing:6px">${code}</p><p>Il est valable 10 minutes. Si tu n'as rien demandé, ignore ce message.</p>`,
+    ...renderMail({
+      title: 'Ton code de connexion',
+      preheader: `Ton code ThinkReveal : ${code}`,
+      paragraphs: ['Entre ce code dans ThinkReveal pour te connecter. Il est valable 10 minutes.'],
+      code,
+      footnote: "Si tu n'as rien demandé, ignore ce message : personne ne peut se connecter sans ce code.",
+    }),
   })
 }
 
