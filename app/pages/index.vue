@@ -1,7 +1,29 @@
 <script setup lang="ts">
+const faq = [
+  { q: 'Les messages sont-ils vraiment envoyés par des personnes ?', a: "Oui. Sur ThinkReveal, chaque message est écrit par une vraie personne qui a ouvert ton lien. Rien n'est inventé." },
+  { q: 'Puis-je savoir qui m\'a écrit ?', a: "Non, jamais. L'expéditeur reste anonyme : ThinkReveal n'affiche aucune information sur lui." },
+  { q: 'Dois-je créer un compte avec un mot de passe ?', a: "Non. Tu entres ton email, tu reçois un code de vérification, et tu accèdes à ton lien et à tes messages." },
+  { q: 'Puis-je publier un message reçu ?', a: "Oui, chaque message peut être téléchargé en image prête à publier sur tes réseaux." },
+]
 useSeoMeta({
   title: 'Reçois de vrais messages anonymes',
-  description: "ThinkReveal : partage ton lien, reçois de vrais messages anonymes et transforme-les en images à publier. Ce qu'ils pensent est révélé.",
+  description: "ThinkReveal : partage ton lien, reçois de vrais messages anonymes (pas de faux !) et transforme-les en images à publier. Ce qu'ils pensent est révélé.",
+  robots: 'index, follow',
+})
+const site = useRuntimeConfig().public.siteUrl.replace(/\/$/, '')
+useHead({
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebApplication', name: 'ThinkReveal', url: site, applicationCategory: 'SocialNetworkingApplication', operatingSystem: 'Web', inLanguage: 'fr', slogan: "Ce qu'ils pensent est révélé", offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } },
+          { '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+        ],
+      }),
+    },
+  ],
 })
 const { loggedIn, user } = useUserSession()
 if (loggedIn.value) await navigateTo(user.value?.username ? '/messages' : '/pseudo')
@@ -44,7 +66,26 @@ async function submit() {
     <div style="flex:1" />
     <p class="muted" style="margin:0;text-align:center;font-size:13px;line-height:1.45">
       En continuant, tu acceptes les conditions d'utilisation et tu t'engages à ne pas harceler les autres.
-      <NuxtLink to="/blog" style="font-weight:700">Blog</NuxtLink>
     </p>
+    <section class="stack" style="gap:20px;margin-top:8px" aria-labelledby="how">
+      <h2 id="how" style="margin:0;font-size:24px;font-weight:800">Comment ça marche</h2>
+      <ol class="muted" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.5">
+        <li>Entre ton email et valide le code reçu.</li>
+        <li>Partage ton lien en story ou dans ta bio.</li>
+        <li>Lis les vrais messages et publie ceux que tu veux en image.</li>
+      </ol>
+    </section>
+    <section class="stack" style="gap:12px" aria-labelledby="faq">
+      <h2 id="faq" style="margin:0;font-size:24px;font-weight:800">Questions fréquentes</h2>
+      <details v-for="f in faq" :key="f.q" class="faq">
+        <summary>{{ f.q }}</summary>
+        <p class="muted" style="margin:8px 0 0;line-height:1.5">{{ f.a }}</p>
+      </details>
+    </section>
   </main>
 </template>
+
+<style scoped>
+.faq { background: #fff; border: 1.5px solid var(--line-soft); border-radius: 16px; padding: 14px 16px; }
+.faq summary { font-weight: 700; cursor: pointer; min-height: 24px; }
+</style>

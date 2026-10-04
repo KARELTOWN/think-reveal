@@ -5,7 +5,7 @@ if (notFound.value) throw createError({ statusCode: 404, statusMessage: 'Page in
 useSeoMeta({
   title: `Envoie un message anonyme à @${username}`,
   description: `Écris un message anonyme à @${username} sur ThinkReveal. Ce qu'ils pensent est révélé.`,
-  robots: 'noindex',
+  robots: 'noindex, follow',
 })
 const body = ref('')
 const error = ref('')
