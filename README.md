@@ -4,13 +4,50 @@
 
 Application de messages anonymes **réels** : tu partages ton lien, les gens t'écrivent sans que tu saches qui, et tu peux transformer chaque message en image à publier.
 
+## Fonctionnalités
+
+- Connexion **sans mot de passe** : email + code à 6 chiffres (ou Google). Pseudo unique choisi à la première connexion.
+- Lien personnel `/<pseudo>` + page publique d'envoi anonyme (limite anti-spam, 500 caractères).
+- Boîte de réception : lus / non lus, suppression, signalement.
+- Message → image 1080×1920 (4 couleurs de fond), téléchargement ou partage natif.
+- Mail à chaque nouveau message anonyme (sans le contenu) + gabarit de mail commun.
+- PWA installable, responsive (320 px → desktop), SEO (meta, Open Graph, JSON-LD, sitemap, robots).
+
+## Stack
+
+Nuxt 4 (Nitro = API intégrée, pas de backend séparé) · PostgreSQL + Drizzle · BullMQ (Redis) pour l'envoi des mails avec réessais · Mailpit en local · nuxt-auth-utils · @vite-pwa/nuxt.
+
+## Lancer en local
+
+```bash
+cp .env.example .env
+docker compose up -d            # postgres, redis, mailpit
+npm install
+npm run dev                     # http://localhost:3000
+npm run worker                  # dans un 2e terminal : envoie les mails
+```
+
+- Mails de test : http://localhost:8025 (Mailpit)
+- Les migrations sont appliquées automatiquement au démarrage. Après un changement de `server/db/schema.ts` : `npm run db:generate`.
+- Tests : `npm test` (nécessite PostgreSQL via `DATABASE_URL`).
+- Tout lancer en conteneurs : `docker compose --profile full up --build`.
+- Google (optionnel) : renseigne `NUXT_OAUTH_GOOGLE_CLIENT_ID` / `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`, redirection `/auth/google`.
+
+## Mails : réessais
+
+Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentielle (5 s, 10 s, 20 s, 40 s). Si le serveur SMTP est indisponible, les mails partent dès son retour.
+
 ## Branches
 
 | Branche | Rôle |
 | --- | --- |
-| `develop` | Intégration : toutes les fonctionnalités y sont mergées |
+| `develop` | Branche par défaut : toutes les fonctionnalités y sont mergées |
 | `staging` | Pré-production |
 | `production` | Production |
 | `feat/*`, `fix/*` | Une branche par fonctionnalité, créée depuis `develop` à jour |
 
 Aucun fichier `.env` n'est versionné (seulement `.env.example`).
+
+## À venir
+
+Le blog (Directus) sera un projet de site web séparé.
