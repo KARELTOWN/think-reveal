@@ -26,7 +26,7 @@ async function logout() {
 </template>
 
 <style scoped>
-.tabs { position: sticky; bottom: 0; display: flex; border-top: 1.5px solid var(--line-soft); background: #fff; padding: 6px 12px 14px; margin: 0 -24px -28px; }
+.tabs { position: sticky; bottom: 0; display: flex; border-top: 1.5px solid var(--line-soft); background: #fff; padding: 6px 12px 14px; margin: 0 calc(-1 * var(--px)) calc(-1 * var(--pb)); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; min-height: 56px; font: 700 12px 'DM Sans', sans-serif; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .tab.on { color: var(--brand-ink); }
 </style>
