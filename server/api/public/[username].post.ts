@@ -2,6 +2,7 @@ import { and, eq, gt, count } from 'drizzle-orm'
 import { getDb, schema } from '../../db'
 import { senderHash } from '../../utils/sender'
 import { scheduleNewMessagesMail } from '../../queue/mail'
+import { publishToUser } from '../../utils/realtime'
 
 const MAX_LEN = 500
 const WINDOW_MS = 10 * 60 * 1000
@@ -22,7 +23,9 @@ export default defineEventHandler(async (event) => {
     .from(schema.messages)
     .where(and(eq(schema.messages.senderHash, hash), gt(schema.messages.createdAt, new Date(Date.now() - WINDOW_MS))))
   if (n >= MAX_PER_WINDOW) throw createError({ statusCode: 429, statusMessage: 'Trop de messages envoyés, réessaie plus tard.' })
-  await db.insert(schema.messages).values({ userId: u.id, body: text, senderHash: hash })
+  const [created] = await db.insert(schema.messages).values({ userId: u.id, body: text, senderHash: hash }).returning({ id: schema.messages.id, createdAt: schema.messages.createdAt })
+  // Temps réel : prévient la boîte de réception ouverte. Un échec Redis ne doit pas faire échouer l'envoi.
+  await publishToUser(u.id, { type: 'message', id: created.id, createdAt: created.createdAt.toISOString() }).catch(() => {})
   // Notification groupée (voir worker) : un seul mail pour plusieurs messages rapprochés.
   await scheduleNewMessagesMail(u.id)
   return { ok: true }

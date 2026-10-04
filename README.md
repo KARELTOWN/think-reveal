@@ -10,6 +10,7 @@ Application de messages anonymes **réels** : tu partages ton lien, les gens t'�
 - Lien personnel `/<pseudo>` + page publique d'envoi anonyme (limite anti-spam, 500 caractères).
 - Boîte de réception : lus / non lus, suppression, signalement.
 - Message → image 1080×1920 (4 couleurs de fond), téléchargement ou partage natif.
+- Temps réel : la boîte de réception se met à jour toute seule (SSE + Redis pub/sub, sans texte de message dans le flux).
 - Mail à chaque nouveau message anonyme (sans le contenu) + gabarit de mail commun.
 - PWA installable, responsive (320 px → desktop), SEO (meta, Open Graph, JSON-LD, sitemap, robots).
 
