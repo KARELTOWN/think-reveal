@@ -4,7 +4,6 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
   username: text('username').unique(),
-  googleId: text('google_id').unique(),
   // Dernier mail de notification « nouveaux messages » envoyé à cet utilisateur.
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
