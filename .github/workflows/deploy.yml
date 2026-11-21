@@ -207,7 +207,8 @@ jobs:
           echo "$TAG" > .last_good_tag
           echo "Déploiement réussi : ${TAG}"
           REMOTE
-          # shellcheck disable=SC2029  (APP_TAG et SITE_URL sont volontairement développés côté client)
+          # APP_TAG et SITE_URL sont volontairement développés côté client.
+          # shellcheck disable=SC2029
           ssh vps "bash /tmp/thinkreveal-deploy.sh '${APP_TAG}' '${SITE_URL}' </dev/null; rc=\$?; rm -f /tmp/thinkreveal-deploy.sh; exit \$rc"
 
       - name: Déconnexion GHCR et nettoyage
