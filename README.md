@@ -51,6 +51,13 @@ Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker*
 - `SENDER_HASH_SECRET` (32 caractères minimum, distincte de `NUXT_SESSION_PASSWORD`) est obligatoire. La changer invalide les empreintes existantes.
 - L'IP est lue dans `X-Forwarded-For` quand il est présent.
 
+## Sécurité : compte, modération, production
+
+- `OTP_HASH_SECRET` (32 caractères minimum) : clé HMAC dédiée au hash des codes de connexion, obligatoire.
+- Les messages contenant un lien sont refusés par défaut (`MESSAGE_ALLOW_LINKS=true` pour les autoriser). Un utilisateur peut désactiver temporairement son lien public (page et API répondent alors 404, comme pour un pseudo inconnu).
+- Compte : `GET /api/account/export` (export JSON), `DELETE /api/account` (suppression, messages et blocages en cascade). Boutons dans « Mon lien ».
+- Production : `docker compose -f docker-compose.prod.yaml --env-file .env up -d --build` (aucun port exposé pour postgres/redis, mot de passe Redis, variables obligatoires).
+
 ## Mails : réessais
 
 Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).

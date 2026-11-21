@@ -12,6 +12,33 @@ const targets = computed(() => [
 const canShare = ref(false)
 onMounted(() => (canShare.value = !!navigator.share))
 const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, url: url.value }).catch(() => {})
+
+// Désactivation temporaire du lien public.
+const { data: linkState, refresh: refreshLink } = await useFetch('/api/account/link', { default: () => ({ disabled: false }) })
+const accountError = ref('')
+async function toggleLink() {
+  accountError.value = ''
+  try {
+    await $fetch('/api/account/link', { method: 'PATCH', body: { disabled: !linkState.value.disabled } })
+    await refreshLink()
+  } catch (e: any) {
+    accountError.value = e?.data?.statusMessage || 'Action impossible.'
+  }
+}
+
+// Suppression du compte (RGPD), avec confirmation.
+const { clear } = useUserSession()
+async function deleteAccount() {
+  accountError.value = ''
+  if (!confirm('Supprimer définitivement ton compte, tes messages et ton lien ? Cette action est irréversible.')) return
+  try {
+    await $fetch('/api/account', { method: 'DELETE' })
+    await clear()
+    await navigateTo('/')
+  } catch (e: any) {
+    accountError.value = e?.data?.statusMessage || 'Suppression impossible.'
+  }
+}
 </script>
 
 <template>
@@ -35,6 +62,12 @@ const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, ur
       </div>
     </div>
     <NuxtLink :to="`/${user?.username}`" class="btn sec">Voir ma page publique</NuxtLink>
+    <section class="stack" style="gap:10px">
+      <button class="btn sec" style="min-height:48px;font-size:14px" @click="toggleLink">{{ linkState.disabled ? 'Réactiver mon lien public' : 'Désactiver temporairement mon lien' }}</button>
+      <a href="/api/account/export" download class="btn sec" style="min-height:48px;font-size:14px">Exporter mes données</a>
+      <button class="btn sec" style="min-height:48px;font-size:14px;color:#c0262d" @click="deleteAccount">Supprimer mon compte</button>
+      <p v-if="accountError" role="alert" style="margin:0;color:#c0262d;font-size:14px">{{ accountError }}</p>
+    </section>
     <div style="flex:1" />
     <AppTabs />
   </main>
