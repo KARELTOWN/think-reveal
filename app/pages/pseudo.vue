@@ -39,7 +39,7 @@ async function submit() {
     <div style="width:72px;height:72px;border-radius:22px;background:var(--sun);display:flex;align-items:center;justify-content:center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#17142B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg></div>
     <div class="stack" style="gap:8px">
       <h1 style="margin:0;font-size:34px;line-height:1.1;font-weight:800">Choisis ton lien.</h1>
-      <p class="muted" style="margin:0;font-size:16px;line-height:1.45">C'est ce que tes amis verront. Tu pourras le changer plus tard.</p>
+      <p class="muted" style="margin:0;font-size:16px;line-height:1.45">C'est ce que tes amis verront. Tu pourras le changer une fois tous les 30 jours.</p>
     </div>
     <form class="stack" style="gap:16px" @submit.prevent="submit">
       <div>

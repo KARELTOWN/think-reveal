@@ -27,3 +27,6 @@ export function validateUsername(name: string): string | null {
   if (RESERVED_USERNAMES.has(name)) return 'Ce nom est réservé, choisis-en un autre.'
   return null
 }
+
+/** Délai minimal entre deux changements de pseudo, et durée de réservation de l'ancien pseudo. */
+export const USERNAME_COOLDOWN_DAYS = 30
