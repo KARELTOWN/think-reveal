@@ -4,12 +4,16 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
+    // Clé secrète Turnstile : serveur uniquement (jamais dans public). Lue via TURNSTILE_SECRET_KEY (server/utils/turnstile.ts).
+    turnstileSecretKey: '',
     // Session : cookie de connexion valable 7 jours, puis déconnexion (il faut redemander un code).
     session: { maxAge: 60 * 60 * 24 * 7, cookie: { sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production' } },
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
       siteName: 'ThinkReveal',
       slogan: "Ce qu'ils pensent est révélé",
+      // Clé de site Turnstile (publique). Surcharge : NUXT_PUBLIC_TURNSTILE_SITE_KEY.
+      turnstileSiteKey: '',
     },
   },
   pwa: {

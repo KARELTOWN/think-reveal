@@ -16,16 +16,21 @@ useSeoMeta({
 const body = ref('')
 const error = ref('')
 const loading = ref(false)
+const turnstileToken = ref('')
+const widget = ref<{ reset: () => void }>()
 async function send() {
   error.value = ''
   loading.value = true
   try {
-    await $fetch(`/api/public/${username}`, { method: 'POST', body: { body: body.value } })
+    await $fetch(`/api/public/${username}`, { method: 'POST', body: { body: body.value, turnstileToken: turnstileToken.value } })
     await navigateTo(`/${username}/envoye`)
   } catch (e: any) {
     error.value = e?.data?.statusMessage || "Impossible d'envoyer le message."
   } finally {
     loading.value = false
+    // Un jeton ne sert qu'une fois : on en redemande un (succès ou erreur).
+    turnstileToken.value = ''
+    widget.value?.reset()
   }
 }
 </script>
@@ -43,8 +48,9 @@ async function send() {
           <label for="m" class="sr">Ton message</label>
           <textarea id="m" v-model="body" maxlength="500" placeholder="Écris ton message ici…" required />
           <div class="muted" style="display:flex;justify-content:space-between;font-size:13px"><span>Anonyme, @{{ owner?.username }} ne saura pas qui tu es.</span><span>{{ body.length }} / 500</span></div>
+          <TurnstileWidget ref="widget" @success="turnstileToken = $event" @expired="turnstileToken = ''" @error="turnstileToken = ''" />
           <p v-if="error" class="err" role="alert">{{ error }}</p>
-          <button class="btn dark" type="submit" :disabled="loading || !body.trim()">{{ loading ? 'Envoi…' : 'Envoyer' }}</button>
+          <button class="btn dark" type="submit" :disabled="loading || !body.trim() || !turnstileToken">{{ loading ? 'Envoi…' : 'Envoyer' }}</button>
         </form>
       </div>
       <p style="margin:0;font-size:13px;line-height:1.45;text-align:center">Sois respectueux. Les messages de harcèlement ou de haine peuvent être signalés et leur auteur bloqué.</p>

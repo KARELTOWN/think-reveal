@@ -8,6 +8,7 @@ import { checkSendLimits } from '../../utils/sendLimit'
 import { scheduleNewMessagesMail } from '../../queue/mail'
 import { publishToUser } from '../../utils/realtime'
 import { log, errMsg } from '../../utils/logger'
+import { verifyTurnstile } from '../../utils/turnstile'
 
 const MAX_LEN = 500
 
@@ -21,6 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!text) throw badRequest('Écris un message.')
   if (text.length > MAX_LEN) throw badRequest(`${MAX_LEN} caractères maximum.`)
   if (!allowLinks() && containsLink(text)) throw badRequest('Les liens ne sont pas autorisés dans les messages.')
+  await verifyTurnstile(event, payload.turnstileToken) // avant toute lecture/écriture en base
   const db = await getDb()
   // Pseudo inconnu et lien désactivé : même réponse.
   const [u] = await db

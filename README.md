@@ -67,6 +67,20 @@ Les notifications de nouveaux messages sont regroupées : un seul mail par fenê
 
 Chaque mail passe par la file BullMQ `mail` : 5 tentatives, attente exponentielle (5 s, 10 s, 20 s, 40 s). Si le serveur SMTP est indisponible, les mails partent dès son retour.
 
+## Anti-bot (Cloudflare Turnstile)
+
+L'envoi d'un message anonyme (`POST /api/public/[username]`) et la demande de code (`POST /api/auth/request-code`) exigent un jeton Turnstile (`turnstileToken` dans le corps), vérifié côté serveur avant toute écriture en base ou envoi de mail. Le jeton est à usage unique : le widget est réinitialisé après chaque envoi, et le bouton « Renvoyer le code » demande un nouveau jeton. L'IP du visiteur n'est pas transmise à Cloudflare. `verify-code` n'est pas concerné (le code OTP suffit).
+
+| Variable | Rôle |
+| --- | --- |
+| `NUXT_PUBLIC_TURNSTILE_SITE_KEY` | Clé de site (publique, lue par le navigateur) |
+| `TURNSTILE_SECRET_KEY` | Clé secrète (serveur uniquement, jamais exposée au client) |
+
+- Obtenir les clés : tableau de bord Cloudflare > Turnstile > Add widget, puis **autoriser les domaines** du site (les vraies clés ne valident pas sur `localhost` sauf s'il est ajouté).
+- Tests locaux : utilise les clés de test de Cloudflare (déjà dans `.env.example`) : site `1x00000000000000000000AA` et secret `1x0000000000000000000000000000000AA` (passent toujours), ou `2x00000000000000000000AB` / `2x0000000000000000000000000000000AA` (échouent toujours).
+- Sans `TURNSTILE_SECRET_KEY` : refus (503) en production, contournement journalisé hors production.
+- CSP : si une Content-Security-Policy est en place (en-têtes de sécurité), ajoute `https://challenges.cloudflare.com` dans `script-src`, `frame-src` et `connect-src`.
+
 ## Branches
 
 | Branche | Rôle |
