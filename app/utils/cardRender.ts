@@ -34,17 +34,29 @@ export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, 
   ctx.closePath()
 }
 
-/** Charge les polices du site avant de dessiner (sinon le canvas utiliserait une police de secours). */
-export async function loadCardFonts() {
-  if (typeof document === 'undefined' || !document.fonts) return
+/** Délai maximal d'attente des polices Google : au-delà, on dessine avec les polices de secours plutôt que de bloquer. */
+export const FONT_WAIT_MS = 1000
+let fontsLoaded = false
+
+/**
+ * Charge les polices du site avant de dessiner (sinon le canvas utiliserait une police de secours).
+ * N'attend jamais plus de `timeoutMs` (réseau lent, Google Fonts bloqué) ; une fois chargées, les appels suivants sont immédiats.
+ */
+export async function loadCardFonts(timeoutMs = FONT_WAIT_MS) {
+  if (fontsLoaded || typeof document === 'undefined' || !document.fonts) return
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await Promise.all([
+    const loading = Promise.all([
       document.fonts.load("800 40px 'Bricolage Grotesque'"),
       document.fonts.load("700 40px 'Bricolage Grotesque'"),
       document.fonts.load("700 40px 'DM Sans'"),
       document.fonts.load("500 40px 'DM Sans'"),
-    ])
-  } catch { /* polices de secours */ }
+    ]).then(() => true)
+    const timeout = new Promise<false>((res) => { timer = setTimeout(() => res(false), timeoutMs) })
+    fontsLoaded = await Promise.race([loading, timeout])
+  } catch { /* polices de secours */ } finally {
+    clearTimeout(timer)
+  }
 }
 
 // ---------------------------------------------------------------- fonds
@@ -246,21 +258,43 @@ const DECO: Record<CardTheme['deco'], (ctx: Ctx, t: CardTheme, W: number, H: num
   },
 }
 
-function grain(ctx: Ctx, amount: number, W: number, H: number, r: () => number) {
-  const n = Math.round((W * H) / 70)
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = r() > 0.5 ? `rgba(255,255,255,${amount * (0.4 + r())})` : `rgba(0,0,0,${amount * (0.4 + r())})`
-    ctx.fillRect(r() * W, r() * H, 1 + r() * 1.5, 1 + r() * 1.5)
+/**
+ * Grain : une petite tuile de bruit (256 × 256, même densité qu'avant : un grain pour 70 px) répétée sur tout le fond,
+ * au lieu de ~30 000 rectangles tirés au sort à chaque dessin. Coordonnées entières et 3 niveaux de transparence :
+ * moins d'appels de dessin, encodage PNG plus rapide et fichier plus léger, rendu indiscernable à l'œil.
+ */
+const GRAIN_TILE = 256
+const grainTiles = new Map<number, HTMLCanvasElement>()
+function grainTile(amount: number): HTMLCanvasElement {
+  let tile = grainTiles.get(amount)
+  if (!tile) {
+    tile = document.createElement('canvas')
+    tile.width = GRAIN_TILE
+    tile.height = GRAIN_TILE
+    const tc = tile.getContext('2d')!
+    const r = rng(seedOf('grain'))
+    const n = Math.round((GRAIN_TILE * GRAIN_TILE) / 70)
+    for (let i = 0; i < n; i++) {
+      const a = amount * (0.4 + Math.floor(r() * 3) / 2)
+      tc.fillStyle = r() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`
+      tc.fillRect(Math.floor(r() * GRAIN_TILE), Math.floor(r() * GRAIN_TILE), 1 + Math.floor(r() * 2), 1 + Math.floor(r() * 2))
+    }
+    grainTiles.set(amount, tile)
   }
+  return tile
+}
+function grain(ctx: Ctx, amount: number, W: number, H: number) {
+  ctx.fillStyle = ctx.createPattern(grainTile(amount), 'repeat')!
+  ctx.fillRect(0, 0, W, H)
 }
 
-/** Fond du thème (dégradé + motif + grain) sur une zone W × H. Déterministe. */
-export function drawBackground(ctx: Ctx, t: CardTheme, W: number, H: number) {
+/** Fond du thème (dégradé + motif + grain) sur une zone W × H. Déterministe. `withGrain: false` pour les vignettes (grain invisible à cette taille). */
+export function drawBackground(ctx: Ctx, t: CardTheme, W: number, H: number, withGrain = true) {
   const r = rng(seedOf(t.id))
   ctx.save()
   gradient(ctx, t, W, H)
   DECO[t.deco](ctx, t, W, H, r)
-  grain(ctx, t.grain, W, H, r)
+  if (withGrain) grain(ctx, t.grain, W, H)
   ctx.restore()
 }
 
@@ -293,13 +327,17 @@ export function layoutCard(ctx: Ctx, t: CardTheme, content: CardContent, format:
   return { g, fit, bodyH, cardH, cardY, pillY: cardY + cardH + g.gap, textW }
 }
 
-/** Dessine la carte complète (fond, carte, texte, encart du lien) sur le canvas, redimensionné au format. */
-export function drawCard(canvas: HTMLCanvasElement, content: CardContent, themeId: string, formatId: CardFormatId) {
+/**
+ * Dessine la carte complète (fond, carte, texte, encart du lien) sur le canvas, redimensionné au format.
+ * `scale` (0 à 1) réduit la définition du canvas (aperçu à l'écran) sans changer la mise en page ; l'export utilise 1.
+ */
+export function drawCard(canvas: HTMLCanvasElement, content: CardContent, themeId: string, formatId: CardFormatId, scale = 1) {
   const t = themeById(themeId)
   const f = formatById(formatId)
-  canvas.width = f.width
-  canvas.height = f.height
+  canvas.width = Math.round(f.width * scale)
+  canvas.height = Math.round(f.height * scale)
   const ctx = canvas.getContext('2d')!
+  ctx.setTransform(canvas.width / f.width, 0, 0, canvas.height / f.height, 0, 0)
   const L = layoutCard(ctx, t, content, f.id)
   const { g, fit } = L
   ctx.clearRect(0, 0, g.W, g.H)
@@ -375,7 +413,7 @@ export function drawThumb(canvas: HTMLCanvasElement, t: CardTheme) {
   const ctx = canvas.getContext('2d')!
   ctx.save()
   ctx.scale(w / 1080, h / 1440)
-  drawBackground(ctx, t, 1080, 1440)
+  drawBackground(ctx, t, 1080, 1440, false)
   ctx.restore()
   const x = 12, y = 36, cw = w - 24, ch = 50
   ctx.save()

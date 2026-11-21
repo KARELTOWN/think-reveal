@@ -7,11 +7,29 @@ useSeoMeta({ title: 'Partager ce message', robots: 'noindex' })
 const id = String(useRoute().params.id)
 const { user } = useUserSession()
 const { url, display } = useShareLink()
-const { data: message } = await useFetch(`/api/messages/${id}`)
-if (!message.value) throw createError({ statusCode: 404, statusMessage: 'Message introuvable', fatal: true })
-// Message déjà lu avant cette ouverture : la carte se révèle toute seule.
-const wasRead = !!message.value.readAt
-if (!message.value.readAt) $fetch(`/api/messages/${id}`, { method: 'PATCH' }).catch(() => {})
+
+// La page s'ouvre tout de suite : le message vient d'abord de la liste (déjà chargée), puis la réponse du serveur
+// (lazy : la navigation n'attend pas le réseau) le confirme en arrière-plan. Sans la liste (lien direct), le serveur
+// rend la page complète ; seul un changement de page sans liste montre un squelette le temps de la requête.
+const { lookup, markRead, forget } = useKnownMessages()
+const hint = lookup(id)
+const { data: fetched, error: fetchError } = await useFetch<KnownMessage>(`/api/messages/${id}`, { lazy: true })
+const message = computed(() => fetched.value ?? hint ?? null)
+function notFound() { return createError({ statusCode: 404, statusMessage: 'Message introuvable', fatal: true }) }
+if (!message.value && fetchError.value) throw notFound()
+watch(fetchError, (e) => { if (e && (!message.value || e.statusCode === 404)) { forget(id); showError(notFound()) } })
+
+// Message déjà lu avant cette ouverture : la carte se révèle toute seule. Connu au premier affichage du message ;
+// le passage en « lu » part en arrière-plan, sans retarder l'affichage.
+const wasRead = ref<boolean | null>(null)
+watch(message, (m) => {
+  if (!m || wasRead.value !== null) return
+  wasRead.value = !!m.readAt
+  if (import.meta.client && !m.readAt) {
+    markRead(id)
+    $fetch(`/api/messages/${id}`, { method: 'PATCH' }).catch(() => {})
+  }
+}, { immediate: true })
 
 // ---- Thème et format (mémorisés dans le navigateur)
 const THEME_KEY = 'thr:card-theme'
@@ -26,15 +44,21 @@ function pickTheme(t: string) { themeId.value = t; remember(THEME_KEY, t) }
 function pickFormat(f: CardFormatId) { formatId.value = f; remember(FORMAT_KEY, f) }
 
 // ---- Carte et partage
-const card = ref<{ toBlob: () => Promise<Blob> }>()
 const fileName = computed(() => `thinkreveal-${id.slice(0, 8)}-${formatId.value}.png`)
-const { canShareFiles, busy, status, statusKind, share, shareTo, shareFile, download, copyImage } = useCardShare(
-  () => card.value!.toBlob(),
-  { fileName, link: url },
-)
 
 // ---- Révélation (écran seulement : jamais dans l'image exportée)
 const phase = ref<'sealed' | 'opening' | 'open'>('sealed')
+
+// L'image est préparée au repos (dès que le message est connu, sauf pendant l'animation de révélation) puis
+// gardée en cache : au clic, « Partager » n'a plus rien à calculer.
+const exporter = useCardExport(
+  () => ({ theme: themeId.value, format: formatId.value, body: message.value?.body ?? '', username: user.value?.username ?? '', link: display.value }),
+  computed(() => !!message.value && phase.value !== 'opening'),
+)
+const { canShareFiles, ready, busy, status, statusKind, share, shareTo, shareFile, download, copyImage } = useCardShare(
+  { peek: exporter.peek, request: exporter.request, ready: exporter.ready },
+  { fileName, link: url },
+)
 const confetti = ref<{ x: number; y: number; r: number; c: string; d: number; w: number }[]>([])
 const shareBtn = ref<HTMLButtonElement>()
 let timers: ReturnType<typeof setTimeout>[] = []
@@ -60,14 +84,17 @@ onMounted(() => {
   let still = false
   try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { /* */ }
   if (still) phase.value = 'open'
-  else if (wasRead) timers.push(setTimeout(() => reveal(), 600))
+  else if (wasRead.value) timers.push(setTimeout(() => reveal(), 600))
 })
+// Message connu après l'affichage (squelette puis réponse du serveur) : même révélation automatique s'il était déjà lu.
+watch(wasRead, (v) => { if (v && phase.value === 'sealed' && timers.length === 0 && import.meta.client) timers.push(setTimeout(() => reveal(), 600)) })
 onBeforeUnmount(() => timers.forEach(clearTimeout))
 
 const { confirm, toast } = useConfirm()
 async function remove() {
   if (!await confirm({ title: 'Supprimer ce message ?', text: 'Il disparaîtra définitivement de ta boîte.', icon: 'warning', confirmText: 'Supprimer', danger: true })) return
   await $fetch(`/api/messages/${id}`, { method: 'DELETE' })
+  forget(id)
   await navigateTo('/messages')
   toast('Message supprimé')
 }
@@ -88,12 +115,13 @@ async function report() {
     </div>
 
     <!-- Le texte du message reste disponible pour les lecteurs d'écran, même quand la carte est scellée. -->
-    <p class="sr-only">Message anonyme reçu : {{ message!.body }}</p>
+    <p v-if="message" class="sr-only">Message anonyme reçu : {{ message.body }}</p>
 
-    <div class="stage" :class="phase" :style="{ maxWidth: formatId === 'story' ? '300px' : '380px' }">
-      <ClientOnly>
+    <div class="stage" :class="phase" :style="{ maxWidth: formatId === 'story' ? '300px' : '380px' }" :aria-busy="!message">
+      <div v-if="!message" class="skeleton" role="status"><span class="sr-only">Chargement du message…</span></div>
+      <ClientOnly v-else>
         <div class="cardwrap">
-          <MessageCard ref="card" :body="message!.body" :username="user!.username!" :link="display" :theme="themeId" :format="formatId" />
+          <MessageCard :body="message.body" :username="user!.username!" :link="display" :theme="themeId" :format="formatId" />
         </div>
         <button v-if="phase !== 'open'" class="seal" :class="{ going: phase === 'opening' }" type="button" aria-label="Message scellé : touche pour révéler" :disabled="phase === 'opening'" @click="reveal(true)">
           <span class="seal-icon"><Icon name="lucide:mail" size="34" aria-hidden="true" /></span>
@@ -120,7 +148,7 @@ async function report() {
       <h2 id="theme-h" class="sect"><Icon name="lucide:palette" size="18" aria-hidden="true" />Thème : {{ theme.name }}</h2>
       <div class="themes" role="radiogroup" aria-labelledby="theme-h">
         <button v-for="t in CARD_THEMES" :key="t.id" type="button" role="radio" class="tbtn" :class="{ on: themeId === t.id }" :aria-checked="themeId === t.id" :aria-label="`Thème ${t.name}`" @click="pickTheme(t.id)">
-          <ClientOnly><CardThemeThumb :theme="t.id" /></ClientOnly>
+          <CardThemeThumb :theme="t.id" />
           <span>{{ t.name }}</span>
         </button>
       </div>
@@ -128,7 +156,7 @@ async function report() {
 
     <p v-if="status" :class="statusKind === 'error' ? 'err' : 'muted'" role="status" style="margin:0;text-align:center;font-weight:700">{{ status }}</p>
 
-    <button ref="shareBtn" class="btn pri" :disabled="busy" @click="share"><Icon name="lucide:share-2" size="22" aria-hidden="true" />Partager</button>
+    <button ref="shareBtn" class="btn pri" :disabled="busy" :aria-busy="!ready" @click="share"><Icon name="lucide:share-2" size="22" aria-hidden="true" />{{ ready ? 'Partager' : "Préparation de l'image…" }}</button>
     <p class="muted hint">
       <template v-if="canShareFiles">Ouvre la feuille de partage de ton appareil : choisis WhatsApp, Instagram (story), Snapchat, Telegram… l'image est déjà jointe.</template>
       <template v-else>Ton navigateur n'ouvre pas la feuille de partage avec une image. « Partager » copie l'image : colle-la ensuite dans l'app de ton choix.</template>
@@ -167,6 +195,8 @@ async function report() {
 .hint { margin: -6px 0 0; font-size: 13px; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
 
 .stage { position: relative; width: 100%; margin: 0 auto; border-radius: 22px; min-height: 120px; }
+.skeleton { width: 100%; aspect-ratio: 9 / 16; border-radius: 22px; background: linear-gradient(110deg, var(--line-soft) 30%, #fff 50%, var(--line-soft) 70%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
 .cardwrap { transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
 .stage.sealed .cardwrap { transform: scale(.94); }
 .stage.opening .cardwrap, .stage.open .cardwrap { transform: scale(1); }
@@ -191,7 +221,7 @@ async function report() {
 @keyframes flash { 0% { opacity: .95; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) {
   .cardwrap, .seal { transition: none; }
-  .seal-icon { animation: none; }
+  .seal-icon, .skeleton { animation: none; }
   .burst { display: none; }
 }
 

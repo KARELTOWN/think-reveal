@@ -30,6 +30,16 @@ function applyFirstPage(p: Page) {
 }
 watch(data, (p) => p && applyFirstPage(p), { immediate: true })
 
+// Ouvrir un message est instantané : la page de détail reçoit son texte d'ici (plus d'attente réseau) et son code
+// est préchargé dès que la liste est affichée, au repos.
+const { remember } = useKnownMessages()
+watch(messages, (list) => remember(list), { immediate: true })
+onMounted(() => {
+  const preload = () => { preloadRouteComponents('/messages/00000000-0000-4000-8000-000000000000').catch(() => {}) }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(preload, { timeout: 1500 })
+  else setTimeout(preload, 300)
+})
+
 async function loadMore() {
   if (!nextCursor.value || loadingMore.value) return
   loadingMore.value = true

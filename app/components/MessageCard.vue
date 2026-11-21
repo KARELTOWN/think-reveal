@@ -3,28 +3,29 @@ import { drawCard, loadCardFonts } from '~/utils/cardRender'
 import { formatById, type CardFormatId } from '~/utils/cardThemes'
 
 const props = defineProps<{ body: string; username: string; link: string; theme: string; format: CardFormatId }>()
+const emit = defineEmits<{ drawn: [] }>()
 const canvas = ref<HTMLCanvasElement>()
 const fmt = computed(() => formatById(props.format))
 let token = 0
 
-// L'aperçu à l'écran et l'image exportée sont le même canvas : ce que tu vois est ce que tu partages.
+// Aperçu à l'écran : même dessin que l'image exportée (cardRender.ts), mais à la définition utile à l'écran
+// (largeur affichée × densité de pixels) au lieu de 1080 px. L'image partagée est préparée à part, en pleine définition.
+function previewScale(c: HTMLCanvasElement) {
+  const cssWidth = c.clientWidth || 300
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  return Math.min(1, Math.max(0.5, (cssWidth * dpr) / fmt.value.width))
+}
+
 async function draw() {
   const c = canvas.value
   if (!c) return
   const mine = ++token
   await loadCardFonts()
-  if (mine !== token) return
-  drawCard(c, { body: props.body, username: props.username, link: props.link }, props.theme, props.format)
+  if (mine !== token || !canvas.value) return
+  drawCard(c, { body: props.body, username: props.username, link: props.link }, props.theme, props.format, previewScale(c))
+  emit('drawn')
 }
 
-function toBlob(): Promise<Blob> {
-  return new Promise((res, rej) => {
-    try {
-      canvas.value!.toBlob((b) => (b ? res(b) : rej(new Error('export'))), 'image/png')
-    } catch (e) { rej(e) }
-  })
-}
-defineExpose({ toBlob, canvas })
 onMounted(draw)
 watch(() => [props.body, props.theme, props.format, props.username, props.link], draw)
 </script>
@@ -32,7 +33,7 @@ watch(() => [props.body, props.theme, props.format, props.username, props.link],
 <template>
   <!-- Le texte du message est lu par les lecteurs d'écran dans la page ([id].vue) : le canvas est purement visuel. -->
   <canvas
-    ref="canvas" :width="fmt.width" :height="fmt.height" aria-hidden="true" class="card-canvas"
+    ref="canvas" aria-hidden="true" class="card-canvas"
     :style="{ aspectRatio: `${fmt.width} / ${fmt.height}`, maxWidth: format === 'story' ? '300px' : '380px' }"
   />
 </template>
