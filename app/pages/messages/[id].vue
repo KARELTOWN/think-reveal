@@ -50,17 +50,18 @@ async function publish() {
     if (await download()) status.value = 'Image téléchargée : publie-la depuis ta galerie'
   }
 }
+const { confirm, toast } = useConfirm()
 async function remove() {
-  if (!confirm('Supprimer ce message ?')) return
+  if (!await confirm({ title: 'Supprimer ce message ?', text: 'Il disparaîtra définitivement de ta boîte.', icon: 'warning', confirmText: 'Supprimer', danger: true })) return
   await $fetch(`/api/messages/${id}`, { method: 'DELETE' })
   await navigateTo('/messages')
+  toast('Message supprimé')
 }
 async function report() {
-  if (!confirm("Signaler ce message comme abusif ? L'expéditeur ne pourra plus t'écrire.")) return
+  if (!await confirm({ title: 'Signaler ce message ?', text: "L'expéditeur ne pourra plus t'écrire.", icon: 'warning', confirmText: 'Signaler', danger: true })) return
   const res = await $fetch<{ blocked: boolean }>(`/api/messages/${id}/report`, { method: 'POST' })
-  status.value = res.blocked
-    ? "Message signalé. L'expéditeur ne peut plus t'écrire."
-    : "Message signalé. Trop ancien (plus de 24 h) pour bloquer l'expéditeur."
+  if (res.blocked) toast("Message signalé. L'expéditeur ne peut plus t'écrire.")
+  else toast("Message signalé. Trop ancien (plus de 24 h) pour bloquer l'expéditeur.", 'info')
 }
 </script>
 

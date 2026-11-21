@@ -94,6 +94,6 @@ async function submit() {
 
 <style scoped>
 .faq { background: #fff; border: 1.5px solid var(--line-soft); border-radius: 16px; padding: 14px 16px; }
-.legal-link { color: var(--brand-ink); text-decoration: underline; }
+.legal-link { color: var(--brand-ink); text-decoration: underline; display: inline-block; padding: 13px 6px; margin: -4px 0; }
 .faq summary { font-weight: 700; cursor: pointer; min-height: 24px; }
 </style>
