@@ -172,8 +172,8 @@ async function report() {
         </button>
       </template>
     </div>
-    <p v-if="!canShareFiles" class="muted hint">
-      WhatsApp, Telegram, X et Facebook : l'image est copiée, puis la page du réseau s'ouvre avec ton lien ; colle l'image dedans. Instagram, Snapchat et TikTok n'ont pas de lien web : ouvre l'app sur ton téléphone pour publier en story.
+    <p class="muted hint">
+      WhatsApp, Telegram, X et Facebook : l'image est copiée, puis l'app s'ouvre directement avec ton lien ; colle l'image dans la conversation ou le post.<template v-if="canShareFiles"> Instagram, Snapchat et TikTok passent par la feuille de partage de ton appareil.</template><template v-else> Instagram, Snapchat et TikTok n'ont pas de lien web : ouvre l'app sur ton téléphone pour publier en story.</template>
     </p>
 
     <div style="display:flex;gap:10px">
