@@ -93,7 +93,10 @@ export async function findOrCreateUser(email: string) {
   const db = await getDb()
   const [existing] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1)
   if (existing) return existing
-  const [created] = await db.insert(schema.users).values({ email }).returning()
-  if (!created) throw createError({ statusCode: 500, statusMessage: 'Création du compte impossible.' })
-  return created
+  // Deux premières connexions simultanées : la contrainte unique départage, le perdant relit le compte créé.
+  const [created] = await db.insert(schema.users).values({ email }).onConflictDoNothing({ target: schema.users.email }).returning()
+  if (created) return created
+  const [again] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1)
+  if (!again) throw createError({ statusCode: 500, statusMessage: 'Création du compte impossible.' })
+  return again
 }

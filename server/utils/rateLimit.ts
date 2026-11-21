@@ -1,4 +1,5 @@
-import IORedis from 'ioredis'
+import type IORedis from 'ioredis'
+import { createFastRedis } from './fastRedis'
 import type { H3Event } from 'h3'
 
 /** Magasin de compteurs à fenêtre fixe (Redis en production, mémoire dans les tests). */
@@ -18,17 +19,20 @@ local t = redis.call('TTL', KEYS[1])
 if t < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) t = tonumber(ARGV[1]) end
 return {c, t}`
 
-export function createRedisStore(redis: Pick<IORedis, 'eval' | 'get' | 'ttl' | 'del'>, prefix = 'rl:'): RateStore {
+export function createRedisStore(redis: Pick<IORedis, 'eval' | 'get' | 'ttl' | 'del'>, prefix = 'rl:', ready: () => Promise<void> = async () => {}): RateStore {
   return {
     async hit(key, windowSec) {
+      await ready()
       const [count, ttl] = (await redis.eval(HIT_SCRIPT, 1, prefix + key, windowSec)) as [number, number]
       return { count, ttl }
     },
     async peek(key) {
+      await ready()
       const [raw, ttl] = await Promise.all([redis.get(prefix + key), redis.ttl(prefix + key)])
       return { count: Number(raw ?? 0), ttl: Math.max(ttl, 0) }
     },
     async reset(key) {
+      await ready()
       await redis.del(prefix + key)
     },
   }
@@ -66,14 +70,9 @@ export function setRateStore(s: RateStore | undefined) {
 }
 function getStore(): RateStore {
   if (store) return store
-  // Connexion dédiée : échoue vite si Redis est indisponible (celle de BullMQ réessaie indéfiniment).
-  const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', {
-    maxRetriesPerRequest: 1,
-    commandTimeout: 1500,
-    enableOfflineQueue: false,
-  })
-  redis.on('error', () => {})
-  return (store = createRedisStore(redis))
+  // Connexion dédiée « échec rapide » (celle de BullMQ réessaie indéfiniment) ; voir fastRedis.ts.
+  const { client, ready } = createFastRedis()
+  return (store = createRedisStore(client, 'rl:', ready))
 }
 
 /**

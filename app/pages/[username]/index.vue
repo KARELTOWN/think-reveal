@@ -19,6 +19,7 @@ const loading = ref(false)
 const turnstileToken = ref('')
 const widget = ref<{ reset: () => void }>()
 async function send() {
+  if (loading.value) return // évite un double envoi (clics rapprochés)
   error.value = ''
   loading.value = true
   try {

@@ -4,13 +4,25 @@ const canvas = ref<HTMLCanvasElement>()
 const W = 1080
 const H = 1920
 
+// Coupe un mot plus large que la carte (sans espace) en morceaux qui tiennent sur une ligne.
+function chop(ctx: CanvasRenderingContext2D, word: string, maxW: number) {
+  const pieces: string[] = []
+  let cur = ''
+  for (const ch of Array.from(word)) {
+    if (cur && ctx.measureText(cur + ch).width > maxW) { pieces.push(cur); cur = ch } else cur += ch
+  }
+  if (cur) pieces.push(cur)
+  return pieces
+}
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   const lines: string[] = []
   for (const para of text.split('\n')) {
     let line = ''
-    for (const word of para.split(/\s+/)) {
-      const test = line ? `${line} ${word}` : word
-      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = word } else line = test
+    for (const raw of para.split(/\s+/)) {
+      for (const word of ctx.measureText(raw).width > maxW ? chop(ctx, raw, maxW) : [raw]) {
+        const test = line ? `${line} ${word}` : word
+        if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = word } else line = test
+      }
     }
     lines.push(line)
   }

@@ -78,8 +78,9 @@ describe('autorisation : un utilisateur ne touche pas aux messages d’un autre'
     expect((await failure(handler('../server/api/messages/[id].get', { userId: b.id, params: { id: msg.id } })))?.statusCode).toBe(404)
     expect(await handler('../server/api/messages/[id].get', { userId: a.id, params: { id: msg.id } })).toMatchObject({ id: msg.id, body: 'secret de A' })
   })
-  it('lecture : un id invalide est un 404, pas une erreur serveur', async () => {
-    expect((await failure(handler('../server/api/messages/[id].get', { userId: a.id, params: { id: 'nimporte-quoi' } })))?.statusCode).toBe(404)
+  it('lecture : un id qui n’est pas un UUID est un 400, pas une erreur serveur', async () => {
+    for (const id of ['nimporte-quoi', '-'.repeat(36)])
+      expect((await failure(handler('../server/api/messages/[id].get', { userId: a.id, params: { id } })))?.statusCode).toBe(400)
   })
   it('la liste de B ne contient pas le message de A', async () => {
     const page = (await handler('../server/api/messages/index.get', { userId: b.id })) as { items: unknown[] }

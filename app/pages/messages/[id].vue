@@ -19,25 +19,35 @@ const card = ref<{ toBlob: () => Promise<Blob> }>()
 const status = ref('')
 
 const fileName = `thinkreveal-${id.slice(0, 8)}.png`
+async function exportBlob() {
+  try {
+    return await card.value!.toBlob()
+  } catch {
+    status.value = "Impossible de créer l'image, réessaie."
+    return undefined
+  }
+}
 async function download() {
-  const blob = await card.value!.toBlob()
+  const blob = await exportBlob()
+  if (!blob) return false
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = fileName
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   status.value = 'Image téléchargée'
+  return true
 }
 const canShare = ref(false)
 onMounted(() => (canShare.value = !!navigator.canShare))
 async function publish() {
-  const blob = await card.value!.toBlob()
+  const blob = await exportBlob()
+  if (!blob) return
   const file = new File([blob], fileName, { type: 'image/png' })
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], text: `Envoie-moi un message anonyme : ${url.value}` }) } catch {}
   } else {
-    await download()
-    status.value = 'Image téléchargée : publie-la depuis ta galerie'
+    if (await download()) status.value = 'Image téléchargée : publie-la depuis ta galerie'
   }
 }
 async function remove() {

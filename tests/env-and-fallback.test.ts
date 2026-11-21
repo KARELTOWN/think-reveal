@@ -4,6 +4,7 @@ import { envProblems } from '../server/utils/env'
 const good = {
   NUXT_SESSION_PASSWORD: 'x'.repeat(32),
   SENDER_HASH_SECRET: 'y'.repeat(32),
+  OTP_HASH_SECRET: 'z'.repeat(32),
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
 } as NodeJS.ProcessEnv
@@ -19,6 +20,11 @@ describe('validation de l’environnement', () => {
     expect(p.join(' ')).toMatch(/SENDER_HASH_SECRET manquant/)
     expect(p.join(' ')).toMatch(/DATABASE_URL invalide/)
     expect(p.join(' ')).toMatch(/REDIS_URL invalide/)
+  })
+  it('exige OTP_HASH_SECRET, et la clé Turnstile en production', () => {
+    expect(envProblems('app', { ...good, OTP_HASH_SECRET: undefined }).join(' ')).toMatch(/OTP_HASH_SECRET manquant/)
+    expect(envProblems('app', { ...good, NODE_ENV: 'production' } as NodeJS.ProcessEnv).join(' ')).toMatch(/TURNSTILE_SECRET_KEY manquant/)
+    expect(envProblems('app', { ...good, NODE_ENV: 'production', TURNSTILE_SECRET_KEY: 'k' } as NodeJS.ProcessEnv)).toEqual([])
   })
   it('le worker n’exige que la base et Redis', () => {
     expect(envProblems('worker', { DATABASE_URL: good.DATABASE_URL, REDIS_URL: good.REDIS_URL } as NodeJS.ProcessEnv)).toEqual([])

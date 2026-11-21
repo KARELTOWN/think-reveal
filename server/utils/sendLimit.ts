@@ -1,4 +1,4 @@
-import IORedis from 'ioredis'
+import { createFastRedis } from './fastRedis'
 import { log, errMsg } from './logger'
 
 export const SEND_WINDOW_SEC = 10 * 60
@@ -11,19 +11,13 @@ local n = redis.call('INCR', KEYS[1])
 if n == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return {n, redis.call('TTL', KEYS[1])}`
 
-let client: IORedis | undefined
+let fast: ReturnType<typeof createFastRedis> | undefined
 function getClient() {
-  if (!client) {
-    // Échec rapide (pas de file d'attente hors ligne) : un Redis en panne ne doit pas bloquer l'envoi.
-    client = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      connectTimeout: 2000,
-      commandTimeout: 1500,
-    })
-    client.on('error', (e) => log('warn', 'sendLimit : erreur Redis', { error: errMsg(e) }))
+  if (!fast) {
+    fast = createFastRedis()
+    fast.client.on('error', (e) => log('warn', 'sendLimit : erreur Redis', { error: errMsg(e) }))
   }
-  return client
+  return fast
 }
 
 // Repli en mémoire (par processus) si Redis est indisponible : limite approximative mais non nulle.
@@ -42,7 +36,9 @@ function localHit(key: string, windowSec: number) {
 /** Incrémente le compteur `key` (fenêtre fixe) ; renvoie sa valeur et le TTL restant (s). Repli mémoire + journal si Redis échoue. */
 export async function hit(key: string, windowSec = SEND_WINDOW_SEC): Promise<{ n: number; ttl: number }> {
   try {
-    const [n, ttl] = (await getClient().eval(INCR_SCRIPT, 1, key, windowSec)) as [number, number]
+    const { client, ready } = getClient()
+    await ready()
+    const [n, ttl] = (await client.eval(INCR_SCRIPT, 1, key, windowSec)) as [number, number]
     return { n: Number(n), ttl: Math.max(1, Number(ttl)) }
   } catch (e) {
     log('warn', 'sendLimit : Redis indisponible, repli en mémoire', { error: errMsg(e) })

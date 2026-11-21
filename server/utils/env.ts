@@ -1,6 +1,6 @@
 /**
  * Validation des variables d'environnement au démarrage : échoue tôt avec un message clair
- * plutôt qu'à la première requête. `app` (serveur Nuxt) exige les quatre variables, `worker` seulement
+ * plutôt qu'à la première requête. `app` (serveur Nuxt) exige les secrets (session, empreintes, codes de connexion), `worker` seulement
  * celles qu'il utilise (base et Redis).
  */
 export function envProblems(kind: 'app' | 'worker', env: NodeJS.ProcessEnv = process.env) {
@@ -25,6 +25,9 @@ export function envProblems(kind: 'app' | 'worker', env: NodeJS.ProcessEnv = pro
     }
     secret('NUXT_SESSION_PASSWORD')
     secret('SENDER_HASH_SECRET')
+    secret('OTP_HASH_SECRET')
+    // Anti-robot : en production, sans clé secrète toutes les demandes de code et tous les envois seraient refusés (503).
+    if (env.NODE_ENV === 'production' && !env.TURNSTILE_SECRET_KEY) problems.push('TURNSTILE_SECRET_KEY manquant.')
   }
   return problems
 }

@@ -99,7 +99,7 @@ const shown = computed(() => (filter.value === 'unread' ? messages.value.filter(
 .share { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex: none; }
 .chip { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: 700 14px 'DM Sans', sans-serif; cursor: pointer; }
 .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-.msg { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1.5px solid var(--line-soft); border-radius: 18px; padding: 14px 16px; }
+.msg { overflow-wrap: anywhere; min-width: 0; display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1.5px solid var(--line-soft); border-radius: 18px; padding: 14px 16px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); margin-top: 7px; flex: none; }
 .empty { display: flex; flex-direction: column; gap: 6px; text-align: center; padding: 28px 12px; background: #fff; border: 1.5px dashed var(--line); border-radius: 18px; }
 </style>
