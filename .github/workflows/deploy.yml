@@ -126,7 +126,10 @@ jobs:
         env:
           APP_TAG: ${{ github.sha }}
         run: |
-          ssh vps 'bash -s' -- "$APP_TAG" "$SITE_URL" <<'REMOTE'
+          # Le script est déposé en fichier puis exécuté avec une entrée standard vide : s'il était lu sur l'entrée
+          # standard de `bash -s`, la première commande Docker qui lit stdin (docker compose run) en avalerait la
+          # suite, et l'étape se terminerait « avec succès » après les migrations sans démarrer la pile.
+          ssh vps 'cat > /tmp/thinkreveal-deploy.sh' <<'REMOTE'
           set -euo pipefail
           TAG="$1"
           SITE_URL="$2"
@@ -204,6 +207,8 @@ jobs:
           echo "$TAG" > .last_good_tag
           echo "Déploiement réussi : ${TAG}"
           REMOTE
+          # shellcheck disable=SC2029  (APP_TAG et SITE_URL sont volontairement développés côté client)
+          ssh vps "bash /tmp/thinkreveal-deploy.sh '${APP_TAG}' '${SITE_URL}' </dev/null; rc=\$?; rm -f /tmp/thinkreveal-deploy.sh; exit \$rc"
 
       - name: Déconnexion GHCR et nettoyage
         if: always()
