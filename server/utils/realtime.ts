@@ -7,11 +7,10 @@ import { createRedis } from '../queue/mail'
  * Fonctionne avec plusieurs instances de l'app (Redis relaie entre elles).
  * Les événements ne contiennent jamais le texte du message ni d'info sur l'expéditeur.
  */
-export interface RealtimeEvent {
-  type: 'message'
-  id: string
-  createdAt: string
-}
+export type RealtimeEvent =
+  | { type: 'message'; id: string; createdAt: string }
+  /** Sessions révoquées : le flux SSE de l'utilisateur doit se fermer. */
+  | { type: 'revoked' }
 
 const channel = (userId: string) => `rt:user:${userId}`
 

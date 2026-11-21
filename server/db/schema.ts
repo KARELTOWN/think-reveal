@@ -6,6 +6,8 @@ export const users = pgTable('users', {
   username: text('username').unique(),
   // Dernier mail de notification « nouveaux messages » envoyé à cet utilisateur.
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  // Incrémenté pour révoquer toutes les sessions de l'utilisateur (voir server/utils/session.ts).
+  sessionVersion: integer('session_version').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

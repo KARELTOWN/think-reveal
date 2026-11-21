@@ -12,6 +12,19 @@ const targets = computed(() => [
 const canShare = ref(false)
 onMounted(() => (canShare.value = !!navigator.share))
 const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, url: url.value }).catch(() => {})
+const { clear } = useUserSession()
+const revoking = ref(false)
+async function logoutAll() {
+  if (!confirm('Me déconnecter de tous mes appareils, y compris celui-ci ?')) return
+  revoking.value = true
+  try {
+    await $fetch('/api/auth/logout-all', { method: 'POST' })
+  } catch {
+    // Session déjà expirée : le résultat est le même, on retourne à l'accueil.
+  }
+  await clear()
+  await navigateTo('/')
+}
 </script>
 
 <template>
@@ -35,6 +48,11 @@ const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, ur
       </div>
     </div>
     <NuxtLink :to="`/${user?.username}`" class="btn sec">Voir ma page publique</NuxtLink>
+    <section class="stack" style="gap:10px">
+      <span class="muted" style="font-size:13px;font-weight:700">Sécurité</span>
+      <p class="muted" style="margin:0;font-size:14px;line-height:1.45">Cela ferme la session de tous tes appareils, y compris celui-ci.</p>
+      <button class="btn sec" style="min-height:48px;font-size:14px" :disabled="revoking" @click="logoutAll">Me déconnecter partout</button>
+    </section>
     <div style="flex:1" />
     <AppTabs />
   </main>

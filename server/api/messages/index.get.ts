@@ -3,7 +3,7 @@ import { getDb, schema } from '../../db'
 
 // Ne renvoie jamais senderHash : l'anonymat est total.
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireValidSession(event)
   const db = await getDb()
   return db
     .select({ id: schema.messages.id, body: schema.messages.body, readAt: schema.messages.readAt, createdAt: schema.messages.createdAt })

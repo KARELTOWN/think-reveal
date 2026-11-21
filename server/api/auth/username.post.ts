@@ -4,7 +4,7 @@ import { getDb, schema } from '../../db'
 const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings'])
 
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event)
+  const session = await requireValidSession(event)
   const { username } = await readBody(event)
   const name = String(username ?? '').trim().toLowerCase()
   if (!/^[a-z0-9_]{3,20}$/.test(name) || RESERVED.has(name))
@@ -19,6 +19,6 @@ export default defineEventHandler(async (event) => {
     if (e?.code === '23505' || e?.cause?.code === '23505') throw createError({ statusCode: 409, statusMessage: 'Ce pseudo est déjà pris.' })
     throw e
   }
-  await setUserSession(event, { user: { ...session.user, username: name } })
+  await setUserSession(event, { user: { ...session.user, username: name, sessionVersion: session.user.sessionVersion ?? 0 } })
   return { username: name }
 })
