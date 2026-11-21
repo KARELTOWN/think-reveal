@@ -33,17 +33,22 @@ if (loggedIn.value) await navigateTo(user.value?.username ? '/messages' : '/pseu
 const email = useState('loginEmail', () => '')
 const error = ref('')
 const loading = ref(false)
+const turnstileToken = ref('')
+const widget = ref<{ reset: () => void }>()
 
 async function submit() {
   error.value = ''
   loading.value = true
   try {
-    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value } })
+    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value, turnstileToken: turnstileToken.value } })
     await navigateTo('/verify')
   } catch (e: any) {
     error.value = e?.data?.statusMessage || 'Impossible d’envoyer le code.'
   } finally {
     loading.value = false
+    // Un jeton ne sert qu'une fois : on en redemande un (succès ou erreur).
+    turnstileToken.value = ''
+    widget.value?.reset()
   }
 }
 </script>
@@ -60,8 +65,9 @@ async function submit() {
         <label class="lb" for="email">Ton email</label>
         <input id="email" v-model="email" class="in" type="email" placeholder="toi@email.com" autocomplete="email" required>
       </div>
+      <TurnstileWidget ref="widget" @success="turnstileToken = $event" @expired="turnstileToken = ''" @error="turnstileToken = ''" />
       <p v-if="error" class="err" role="alert">{{ error }}</p>
-      <button class="btn pri" type="submit" :disabled="loading">{{ loading ? 'Envoi…' : 'Recevoir mon code' }}</button>
+      <button class="btn pri" type="submit" :disabled="loading || !turnstileToken">{{ loading ? 'Envoi…' : 'Recevoir mon code' }}</button>
     </form>
     <div style="flex:1" />
     <p class="muted" style="margin:0;text-align:center;font-size:13px;line-height:1.45">

@@ -4,6 +4,7 @@ import { senderHash, maybePurgeSenderHashes } from '../../utils/privacy'
 import { isSenderBlocked } from '../../utils/moderation'
 import { scheduleNewMessagesMail } from '../../queue/mail'
 import { publishToUser } from '../../utils/realtime'
+import { verifyTurnstile } from '../../utils/turnstile'
 
 const MAX_LEN = 500
 const WINDOW_MS = 10 * 60 * 1000
@@ -11,10 +12,11 @@ const MAX_PER_WINDOW = 5
 
 export default defineEventHandler(async (event) => {
   const username = String(getRouterParam(event, 'username')).toLowerCase()
-  const { body } = await readBody(event)
+  const { body, turnstileToken } = await readBody(event)
   const text = String(body ?? '').trim()
   if (!text) throw createError({ statusCode: 400, statusMessage: 'Écris un message.' })
   if (text.length > MAX_LEN) throw createError({ statusCode: 400, statusMessage: `${MAX_LEN} caractères maximum.` })
+  await verifyTurnstile(event, turnstileToken) // avant toute lecture/écriture en base
   const db = await getDb()
   const [u] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, username)).limit(1)
   if (!u) throw createError({ statusCode: 404, statusMessage: 'Utilisateur introuvable.' })
