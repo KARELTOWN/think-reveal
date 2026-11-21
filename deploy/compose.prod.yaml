@@ -16,11 +16,15 @@ x-logging: &logging
     max-size: 10m
     max-file: '3'
 
+# ATTENTION aux noms d'hôte : l'app est aussi rattachée au réseau de DocBanq, où un service s'appelle déjà `redis`.
+# Le DNS de Docker renvoie alors les adresses des deux : l'app parlait au Redis de DocBanq (sans mot de passe) pendant
+# que le worker écoutait celui de ThinkReveal, donc aucun e-mail n'était envoyé. Postgres et Redis sont donc joints par
+# des alias propres à ce projet (`thinkreveal-postgres`, `thinkreveal-redis`).
 # Variables communes à l'app et au worker. DATABASE_URL / REDIS_URL sont construites ici
 # (REDIS_PASSWORD doit être hexadécimal : il est inséré tel quel dans l'URL).
 x-app-env: &app-env
-  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER obligatoire}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB obligatoire}
-  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD obligatoire}@redis:6379
+  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER obligatoire}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire}@thinkreveal-postgres:5432/${POSTGRES_DB:?POSTGRES_DB obligatoire}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD obligatoire}@thinkreveal-redis:6379
   SMTP_HOST: ${SMTP_HOST:?SMTP_HOST obligatoire}
   # Les migrations sont une étape de déploiement dédiée (npm run db:migrate), pas un effet de bord du démarrage.
   AUTO_MIGRATE: 'false'
@@ -44,7 +48,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    networks: [internal]
+    networks:
+      internal:
+        aliases: [thinkreveal-postgres]
     logging: *logging
 
   redis:
@@ -62,7 +68,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    networks: [internal]
+    networks:
+      internal:
+        aliases: [thinkreveal-redis]
     logging: *logging
 
   app:
