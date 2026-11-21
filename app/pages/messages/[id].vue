@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { APP_ONLY_NETWORKS, SHARE_NETWORKS } from '~/composables/useCardShare'
 import { CARD_FORMATS, CARD_THEMES, DEFAULT_THEME_ID, formatById, themeById, type CardFormatId } from '~/utils/cardThemes'
 
 definePageMeta({ middleware: 'auth' })
@@ -55,7 +54,7 @@ const exporter = useCardExport(
   () => ({ theme: themeId.value, format: formatId.value, body: message.value?.body ?? '', username: user.value?.username ?? '', link: display.value }),
   computed(() => !!message.value && phase.value !== 'opening'),
 )
-const { canShareFiles, ready, busy, status, statusKind, share, shareTo, shareFile, download, copyImage } = useCardShare(
+const { canShareFiles, ready, busy, status, statusKind, share, download, copyImage } = useCardShare(
   { peek: exporter.peek, request: exporter.request, ready: exporter.ready },
   { fileName, link: url },
 )
@@ -162,20 +161,6 @@ async function report() {
       <template v-else>Ton navigateur n'ouvre pas la feuille de partage avec une image. « Partager » copie l'image : colle-la ensuite dans l'app de ton choix.</template>
     </p>
 
-    <div class="nets" role="group" aria-label="Partager sur un réseau">
-      <button v-for="n in SHARE_NETWORKS" :key="n.id" type="button" class="btn sec net" :disabled="busy" :aria-label="`Partager sur ${n.name}`" @click="shareTo(n.id)">
-        <Icon :name="n.icon" size="22" aria-hidden="true" />{{ n.name }}
-      </button>
-      <template v-if="canShareFiles">
-        <button v-for="n in APP_ONLY_NETWORKS" :key="n.id" type="button" class="btn sec net" :disabled="busy" :aria-label="`Partager sur ${n.name} via la feuille de partage`" @click="shareFile">
-          <Icon :name="n.icon" size="22" aria-hidden="true" />{{ n.name }}
-        </button>
-      </template>
-    </div>
-    <p class="muted hint">
-      WhatsApp, Telegram, X et Facebook : l'image est copiée, puis l'app s'ouvre directement avec ton lien ; colle l'image dans la conversation ou le post.<template v-if="canShareFiles"> Instagram, Snapchat et TikTok passent par la feuille de partage de ton appareil.</template><template v-else> Instagram, Snapchat et TikTok n'ont pas de lien web : ouvre l'app sur ton téléphone pour publier en story.</template>
-    </p>
-
     <div style="display:flex;gap:10px">
       <button type="button" class="btn sec" style="min-height:48px;font-size:15px" :disabled="busy" @click="copyImage()"><Icon name="lucide:copy" size="20" aria-hidden="true" />Copier l'image</button>
       <button type="button" class="btn sec" style="min-height:48px;font-size:15px" :disabled="busy" @click="download"><Icon name="lucide:download" size="20" aria-hidden="true" />Télécharger</button>
@@ -235,6 +220,4 @@ async function report() {
 .tbtn { border: 0; background: transparent; padding: 4px; border-radius: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; color: var(--ink); font: 700 11px 'DM Sans', sans-serif; min-width: 0; }
 .tbtn span { overflow-wrap: anywhere; line-height: 1.15; text-align: center; }
 .tbtn.on { box-shadow: 0 0 0 3px var(--brand); background: #fff; }
-.nets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.net { min-height: 48px; font-size: 15px; }
 </style>

@@ -1,31 +1,5 @@
 import { classifyShareError, otherShareMessage, SHARE_MESSAGES, shareErrorName } from '~/utils/shareErrors'
 
-export type ShareNetwork = 'whatsapp' | 'telegram' | 'x' | 'facebook'
-
-export const SHARE_NETWORKS: { id: ShareNetwork; name: string; icon: string; clipboardHint: string }[] = [
-  { id: 'whatsapp', name: 'WhatsApp', icon: 'simple-icons:whatsapp', clipboardHint: 'colle-la dans ton message' },
-  { id: 'telegram', name: 'Telegram', icon: 'simple-icons:telegram', clipboardHint: 'colle-la dans ton message' },
-  { id: 'x', name: 'X', icon: 'simple-icons:x', clipboardHint: 'colle-la dans ton post' },
-  { id: 'facebook', name: 'Facebook', icon: 'simple-icons:facebook', clipboardHint: 'colle-la dans ton post' },
-]
-/** Instagram, Snapchat et TikTok n'ont aucun lien de partage web : seule la feuille de partage du système peut leur transmettre l'image. */
-export const APP_ONLY_NETWORKS = [
-  { id: 'instagram', name: 'Instagram', icon: 'simple-icons:instagram' },
-  { id: 'snapchat', name: 'Snapchat', icon: 'simple-icons:snapchat' },
-  { id: 'tiktok', name: 'TikTok', icon: 'simple-icons:tiktok' },
-]
-
-export function networkIntentUrl(n: ShareNetwork, link: string): string {
-  const text = `Envoie-moi un message anonyme : ${link}`
-  const e = encodeURIComponent
-  switch (n) {
-    case 'whatsapp': return `https://wa.me/?text=${e(text)}`
-    case 'telegram': return `https://t.me/share/url?url=${e(link)}&text=${e('Envoie-moi un message anonyme')}`
-    case 'x': return `https://twitter.com/intent/tweet?text=${e(text)}`
-    case 'facebook': return `https://www.facebook.com/sharer/sharer.php?u=${e(link)}`
-  }
-}
-
 /** Ce que useCardShare attend de l'export : le fichier s'il est déjà prêt (jamais de calcul) et, sinon, une demande prioritaire. */
 export interface CardImageSource {
   peek: () => Blob | undefined
@@ -121,23 +95,6 @@ export function useCardShare(src: CardImageSource, opts: { fileName: MaybeRefOrG
     }
   }
 
-  /** Feuille de partage système (boutons Instagram, Snapchat, TikTok). */
-  async function shareFile(): Promise<void> {
-    if (busy.value) return
-    const blob = prepared()
-    if (!blob) return
-    busy.value = true
-    try {
-      if (await sheet(blob) === 'unsupported') {
-        canShareFiles.value = false
-        if (await writeClipboard(blob)) {
-          say("Le partage direct n'est pas disponible ici : l'image est copiée, ouvre l'app et colle-la.")
-          void toast("Image copiée : ouvre l'app et colle-la", 'info')
-        }
-      }
-    } finally { busy.value = false }
-  }
-
   async function download(): Promise<boolean> {
     if (busy.value) return false
     busy.value = true
@@ -174,11 +131,6 @@ export function useCardShare(src: CardImageSource, opts: { fileName: MaybeRefOrG
     return ok
   }
 
-  function openIntent(url: string) {
-    // noopener : la page du réseau n'a aucun accès à la nôtre (et window.open renvoie alors toujours null).
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
-
   /** Bouton « Partager » principal. */
   async function share() {
     if (busy.value) return
@@ -197,28 +149,5 @@ export function useCardShare(src: CardImageSource, opts: { fileName: MaybeRefOrG
     } finally { busy.value = false }
   }
 
-  /**
-   * Bouton d'un réseau à lien web (WhatsApp, Telegram, X, Facebook) : DIRECT, sans feuille de partage du système.
-   * L'image est copiée dans le presse-papiers, puis la page du réseau s'ouvre avec le texte et le lien ; l'utilisateur
-   * colle l'image. La feuille de partage reste réservée au bouton « Partager » et aux réseaux sans lien web.
-   */
-  async function shareTo(n: ShareNetwork) {
-    if (busy.value) return
-    const blob = prepared()
-    if (!blob) return
-    busy.value = true
-    try {
-      const net = SHARE_NETWORKS.find((x) => x.id === n)!
-      const copied = canCopyImage.value && await writeClipboard(blob)
-      openIntent(networkIntentUrl(n, opts.link.value))
-      if (copied) {
-        say(`Image copiée : ${net.clipboardHint}.`)
-        void toast(`Image copiée : ${net.clipboardHint}`)
-      } else {
-        void toast('Image non copiée : télécharge-la pour la joindre', 'info')
-      }
-    } finally { busy.value = false }
-  }
-
-  return { canShareFiles, canCopyImage, ready: src.ready, busy, status, statusKind, share, shareTo, shareFile, download, copyImage }
+  return { canShareFiles, canCopyImage, ready: src.ready, busy, status, statusKind, share, download, copyImage }
 }
