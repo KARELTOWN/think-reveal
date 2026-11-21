@@ -5,6 +5,9 @@ import { randomUUID, randomBytes } from 'node:crypto'
 // Tests d'intégration des routes (appelées directement) : nécessitent PostgreSQL et Redis (DATABASE_URL, REDIS_URL).
 process.env.SENDER_HASH_SECRET = 'a'.repeat(40)
 
+// Anti-robot : pas d'appel réseau à Cloudflare dans ces tests (couvert par tests/turnstile.test.ts).
+vi.mock('../server/utils/turnstile', () => ({ verifyTurnstile: async () => {} }))
+
 // Pas de vrai job de notification pour les utilisateurs de test.
 vi.mock('../server/queue/mail', async (orig) => ({ ...(await orig<typeof import('../server/queue/mail')>()), scheduleNewMessagesMail: vi.fn(async () => {}) }))
 
@@ -27,10 +30,12 @@ const stubs: Record<string, unknown> = {
   getRouterParam: (_e: unknown, name: string) => ctx.params[name],
   getQuery: () => ctx.query,
   readBody: async () => ctx.body,
+  readRawBody: async () => (ctx.body === undefined ? undefined : JSON.stringify(ctx.body)),
   getRequestIP: () => ctx.ip,
   getRequestHeader: () => 'test-agent',
   setResponseHeader: (_e: unknown, k: string, v: unknown) => void (ctx.headers[k] = v),
 }
+stubs.requireValidSession = stubs.requireUserSession // les routes utilisent requireValidSession (révocation) : même simulation
 for (const [k, v] of Object.entries(stubs)) vi.stubGlobal(k, v)
 
 const { getDb, schema } = await import('../server/db')
@@ -46,7 +51,7 @@ const randomIp = () => `198.51.100.${Math.floor(Math.random() * 250)}:${randomBy
 const tag = randomBytes(4).toString('hex')
 const mkUser = async (name: string) => {
   const db = await getDb()
-  const [u] = await db.insert(schema.users).values({ email: `${name}-${tag}@test.com`, username: `${name}${tag}` }).returning()
+  const [u] = await db.insert(schema.users).values({ email: `${name}-${tag}@test.com`, username: `${name}${tag}`.replace(/[^a-z0-9_]/gi, "_").toLowerCase() }).returning()
   return u
 }
 const mkMessage = async (userId: string, body: string, createdAt = new Date(), senderHash: string | null = null) => {
