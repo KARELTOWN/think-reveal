@@ -25,8 +25,41 @@ export async function getDbSessionVersion(userId: string): Promise<number | null
   return row ? row.v : null
 }
 
-export async function isUserSessionRevoked(user: { id: string; sessionVersion?: number }) {
-  return isSessionRevoked(user.sessionVersion, await getDbSessionVersion(user.id))
+export async function isUserSessionRevoked(user: { id: string; sessionVersion?: number; sid?: string }) {
+  const db = await getDb()
+  // Une seule requête : version de l'utilisateur + EXISTS sur revoked_sessions (seulement si le cookie a un sid).
+  // Les cookies sans `sid` (émis avant la déconnexion par appareil) ne sont invalidés que par leur expiration
+  // naturelle ou par « Me déconnecter partout ».
+  const sidRevoked = user.sid
+    ? sql<boolean>`exists (select 1 from ${schema.revokedSessions} where ${schema.revokedSessions.sid} = ${user.sid})`
+    : sql<boolean>`false`
+  const [row] = await db
+    .select({ v: schema.users.sessionVersion, sidRevoked })
+    .from(schema.users)
+    .where(eq(schema.users.id, user.id))
+    .limit(1)
+  if (!row) return true // utilisateur supprimé
+  return row.sidRevoked === true || isSessionRevoked(user.sessionVersion, row.v)
+}
+
+/** Durée de vie maximale d'un cookie de session (secondes) : celle de la configuration, sinon 7 jours. */
+export function sessionMaxAgeSec(): number {
+  try {
+    const v = (useRuntimeConfig() as any)?.session?.maxAge
+    if (typeof v === 'number' && v > 0) return v
+  } catch {
+    // hors Nitro (tests, worker) : valeur par défaut
+  }
+  return 60 * 60 * 24 * 7
+}
+
+/** Révoque une seule session (appareil) ; idempotent. Ferme les flux SSE de cette session seulement. */
+export async function revokeSession(sid: string, userId?: string) {
+  const db = await getDb()
+  const expiresAt = new Date(Date.now() + sessionMaxAgeSec() * 1000)
+  await db.insert(schema.revokedSessions).values({ sid, expiresAt }).onConflictDoNothing()
+  // Best effort : la révocation est déjà effective en base même si Redis est indisponible.
+  if (userId) await publishToUser(userId, { type: 'revoked', sid }).catch(() => {})
 }
 
 /** Remplace `requireUserSession` : refuse (401) et efface le cookie d'une session révoquée. */
