@@ -62,5 +62,8 @@ let lastPurge = 0
 export function maybePurgeSenderHashes() {
   if (Date.now() - lastPurge < 60 * 60 * 1000) return
   lastPurge = Date.now()
-  purgeSenderHashes().catch(() => {})
+  purgeSenderHashes().catch((e) => {
+    lastPurge = 0 // échec : on réessaiera à la prochaine requête
+    console.warn(JSON.stringify({ level: 'warn', time: new Date().toISOString(), msg: 'purge des empreintes échouée', error: e instanceof Error ? e.message : String(e) }))
+  })
 }

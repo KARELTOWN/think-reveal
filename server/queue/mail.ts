@@ -1,5 +1,6 @@
 import { Queue } from 'bullmq'
 import IORedis from 'ioredis'
+import { log, errMsg } from '../utils/logger'
 
 export const MAIL_QUEUE = 'mail'
 
@@ -19,7 +20,10 @@ export const mailJobOptions = {
 }
 
 export function createRedis() {
-  return new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', { maxRetriesPerRequest: null })
+  const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', { maxRetriesPerRequest: null })
+  // Sans écouteur 'error', une coupure Redis ferait planter le processus ; ioredis se reconnecte seul.
+  redis.on('error', (e) => log('warn', 'erreur de connexion Redis', { error: errMsg(e) }))
+  return redis
 }
 
 let queue: Queue<MailJob> | undefined

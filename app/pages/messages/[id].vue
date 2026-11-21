@@ -4,8 +4,7 @@ useSeoMeta({ title: 'Partager ce message', robots: 'noindex' })
 const id = String(useRoute().params.id)
 const { user } = useUserSession()
 const { url, display } = useShareLink()
-const { data: messages } = await useFetch('/api/messages', { default: () => [] })
-const message = computed(() => messages.value.find((m) => m.id === id))
+const { data: message } = await useFetch(`/api/messages/${id}`)
 if (!message.value) throw createError({ statusCode: 404, statusMessage: 'Message introuvable', fatal: true })
 if (!message.value.readAt) $fetch(`/api/messages/${id}`, { method: 'PATCH' }).catch(() => {})
 
@@ -15,7 +14,7 @@ const colors = [
   { name: 'Corail', hex: '#E8503A' },
   { name: 'Menthe', hex: '#0F8F6B' },
 ]
-const color = ref(colors[0].hex)
+const color = ref(colors[0]!.hex)
 const card = ref<{ toBlob: () => Promise<Blob> }>()
 const status = ref('')
 

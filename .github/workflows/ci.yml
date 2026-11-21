@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, staging, production, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: thr
+          POSTGRES_PASSWORD: thr
+          POSTGRES_DB: thr
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U thr" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://thr:thr@localhost:5432/thr
+      REDIS_URL: redis://localhost:6379
+      NUXT_SESSION_PASSWORD: ci-session-password-at-least-32-characters
+      SENDER_HASH_SECRET: ci-sender-hash-secret-at-least-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx nuxt prepare
+      - run: npm run typecheck
+      - run: npm test

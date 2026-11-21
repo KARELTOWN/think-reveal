@@ -30,8 +30,11 @@ npm run dev:all                 # app (http://localhost:3000) + worker d'envoi d
 Ou séparément : `npm run dev` et, dans un 2e terminal, `npm run worker`. Le worker est indispensable : sans lui, aucun mail (donc aucun code de connexion) n'est envoyé.
 
 - Mails de test : http://localhost:8025 (Mailpit)
-- Les migrations sont appliquées automatiquement au démarrage. Après un changement de `server/db/schema.ts` : `npm run db:generate`.
-- Tests : `npm test` (nécessite PostgreSQL via `DATABASE_URL`).
+- Les migrations sont appliquées automatiquement au démarrage tant que `AUTO_MIGRATE` n'est pas `false` (défaut en dev). Après un changement de `server/db/schema.ts` : `npm run db:generate`.
+- **Production** : mettre `AUTO_MIGRATE=false` et lancer `npm run db:migrate` comme étape de déploiement dédiée, avant de démarrer l'app et le worker (même verrou consultatif : sûr si lancé en parallèle). Dans Docker : `docker compose run --rm <service-app> npm run db:migrate` (ou `node --import tsx scripts/migrate.ts`).
+- Santé : `GET /api/health` (200 si Postgres et Redis répondent, 503 sinon).
+- Journaux : lignes JSON (`level`, `time`, `msg`) via `server/utils/logger.ts` ; les erreurs 5xx non gérées sont journalisées.
+- Tests : `npm test` (nécessite PostgreSQL et Redis via `DATABASE_URL` et `REDIS_URL`).
 - Tout lancer en conteneurs : `docker compose --profile full up --build`.
 
 ## Je ne reçois pas les mails
@@ -45,7 +48,7 @@ Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker*
 ## Confidentialité des expéditeurs et signalement
 
 - Pour chaque message, seule une empreinte est gardée : `HMAC-SHA256(SENDER_HASH_SECRET, IP | navigateur)` (IPv6 réduite à son /64). Jamais l'IP en clair, jamais affichée ni envoyée au navigateur.
-- Elle sert à limiter le spam (5 messages / 10 min) et à bloquer.
+- Elle sert à limiter le spam (10 messages / 10 min) et à bloquer.
 - **Suppression après 24 h**, sauf pour les messages signalés (tâche horaire du worker, avec un filet de sécurité côté app).
 - **Signaler un message bloque son expéditeur** pour ce destinataire : il reçoit une erreur 403 s'il réessaie. Le blocage repose sur l'empreinte : un message de plus de 24 h non signalé n'en a plus, donc on ne peut plus bloquer à partir de lui (l'interface le dit).
 - `SENDER_HASH_SECRET` (32 caractères minimum, distincte de `NUXT_SESSION_PASSWORD`) est obligatoire. La changer invalide les empreintes existantes.

@@ -3,10 +3,51 @@ definePageMeta({ middleware: 'auth' })
 useSeoMeta({ title: 'Messages reçus', robots: 'noindex' })
 const { user } = useUserSession()
 const { display, copied, copy } = useShareLink()
-const { data: messages, refresh } = await useFetch('/api/messages', { default: () => [] })
+type Msg = { id: string; body: string; readAt: string | null; createdAt: string }
+type Page = { items: Msg[]; nextCursor: string | null; unread: number }
+const PAGE = 30
+const { data, refresh } = await useFetch<Page>('/api/messages', { query: { limit: PAGE }, default: () => ({ items: [], nextCursor: null, unread: 0 }) })
+const messages = ref<Msg[]>([])
+const nextCursor = ref<string | null>(null)
+const unread = ref(0)
+const loadingMore = ref(false)
+const loadError = ref(false)
+
+// Applique la première page (initiale ou rafraîchie par le temps réel) sans perdre les pages déjà chargées.
+function applyFirstPage(p: Page) {
+  unread.value = p.unread
+  if (!p.nextCursor) {
+    // La page contient toute la boîte : on remplace (prend aussi en compte les suppressions).
+    messages.value = p.items
+    nextCursor.value = null
+    return
+  }
+  const ids = new Set(p.items.map((m) => m.id))
+  const oldest = p.items[p.items.length - 1]!.createdAt
+  const older = messages.value.filter((m) => !ids.has(m.id) && m.createdAt < oldest)
+  messages.value = [...p.items, ...older]
+  if (!older.length) nextCursor.value = p.nextCursor
+}
+watch(data, (p) => p && applyFirstPage(p), { immediate: true })
+
+async function loadMore() {
+  if (!nextCursor.value || loadingMore.value) return
+  loadingMore.value = true
+  loadError.value = false
+  try {
+    const p = await $fetch<Page>('/api/messages', { query: { limit: PAGE, before: nextCursor.value } })
+    const ids = new Set(messages.value.map((m) => m.id))
+    messages.value = [...messages.value, ...p.items.filter((m) => !ids.has(m.id))]
+    nextCursor.value = p.nextCursor
+  } catch {
+    loadError.value = true
+  } finally {
+    loadingMore.value = false
+  }
+}
+
 useRealtime({ onMessage: refresh, onReconnect: refresh })
 const filter = ref<'all' | 'unread'>('all')
-const unread = computed(() => messages.value.filter((m) => !m.readAt).length)
 useHead(() => ({ title: unread.value ? `(${unread.value}) Messages reçus` : 'Messages reçus' }))
 const shown = computed(() => (filter.value === 'unread' ? messages.value.filter((m) => !m.readAt) : messages.value))
 </script>
@@ -27,7 +68,7 @@ const shown = computed(() => (filter.value === 'unread' ? messages.value.filter(
       </div>
     </section>
     <div style="display:flex;gap:8px">
-      <button class="chip" :class="{ on: filter === 'all' }" @click="filter = 'all'">Tous · {{ messages.length }}</button>
+      <button class="chip" :class="{ on: filter === 'all' }" @click="filter = 'all'">Tous{{ nextCursor ? '' : ' · ' + messages.length }}</button>
       <button class="chip" :class="{ on: filter === 'unread' }" @click="filter = 'unread'">Non lus · {{ unread }}</button>
     </div>
     <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px">
@@ -41,7 +82,9 @@ const shown = computed(() => (filter.value === 'unread' ? messages.value.filter(
         </NuxtLink>
       </li>
     </ul>
-    <div v-if="!shown.length" class="empty">
+    <button v-if="nextCursor" class="btn" style="min-height:48px;font-size:15px" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? 'Chargement…' : 'Charger plus' }}</button>
+    <p v-if="loadError" class="muted" role="alert" style="text-align:center;margin:0">Impossible de charger la suite, réessaie.</p>
+    <div v-if="!shown.length && !nextCursor" class="empty">
       <b class="d" style="font-size:20px">Aucun message pour l'instant</b>
       <span class="muted">Partage ton lien en story ou dans ta bio : les premiers messages arrivent vite.</span>
     </div>
