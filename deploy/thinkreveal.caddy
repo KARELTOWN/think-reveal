@@ -1,0 +1,11 @@
+# Bloc de site ThinkReveal, importé par le Caddy de DocBanq (import /etc/caddy/sites/*.caddy).
+# Copié par le workflow vers /opt/docbanq/caddy-sites/thinkreveal.caddy. Voir deploy/README.md.
+# Les en-têtes de sécurité (CSP, HSTS, etc.) sont déjà envoyés par l'application : ne pas les dupliquer ici.
+thinkreveal.karyup.fr {
+	encode zstd gzip
+
+	reverse_proxy thinkreveal-app:3000 {
+		# Pas de mise en tampon : le flux temps réel (SSE) de /api/realtime doit arriver au fil de l'eau.
+		flush_interval -1
+	}
+}

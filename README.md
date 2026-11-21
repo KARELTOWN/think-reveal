@@ -104,6 +104,10 @@ L'envoi d'un message anonyme (`POST /api/public/[username]`) et la demande de co
 
 Aucun fichier `.env` n'est versionné (seulement `.env.example`).
 
+## Déploiement
+
+Chaque push sur `develop` teste, construit l'image (GHCR) et la déploie sur le VPS (`https://thinkreveal.karyup.fr`). Mise en place, secrets, exploitation et risques : voir [`deploy/README.md`](deploy/README.md).
+
 ## À venir
 
 Le blog (Directus) sera un projet de site web séparé.
