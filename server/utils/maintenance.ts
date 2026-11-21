@@ -14,3 +14,13 @@ export async function purgeLoginCodes(now = Date.now()) {
     .returning({ id: schema.loginCodes.id })
   return rows.length
 }
+
+/** Supprime les sessions révoquées dont le cookie a de toute façon expiré. Renvoie le nombre supprimé. */
+export async function purgeRevokedSessions(now = Date.now()) {
+  const db = await getDb()
+  const rows = await db
+    .delete(schema.revokedSessions)
+    .where(lt(schema.revokedSessions.expiresAt, new Date(now)))
+    .returning({ sid: schema.revokedSessions.sid })
+  return rows.length
+}

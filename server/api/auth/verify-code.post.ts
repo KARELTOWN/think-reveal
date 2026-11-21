@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { isEmail, normalizeEmail, verifyCode } from '../../utils/otp'
 import { clientIp } from '../../utils/privacy'
 import { applyRetryAfter, enforceRateLimit } from '../../utils/rateLimit'
@@ -17,6 +18,6 @@ export default defineEventHandler(async (event) => {
     applyRetryAfter(event, e)
     throw e
   })
-  await setUserSession(event, { user: { id: user.id, email: user.email, username: user.username, sessionVersion: user.sessionVersion } })
+  await setUserSession(event, { user: { id: user.id, email: user.email, username: user.username, sessionVersion: user.sessionVersion, sid: randomUUID() } })
   return { needsUsername: !user.username }
 })

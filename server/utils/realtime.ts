@@ -10,8 +10,11 @@ import { log, errMsg } from './logger'
  */
 export type RealtimeEvent =
   | { type: 'message'; id: string; createdAt: string }
-  /** Sessions révoquées : le flux SSE de l'utilisateur doit se fermer. */
-  | { type: 'revoked' }
+  /**
+   * Session(s) révoquée(s) : sans `sid`, tous les flux SSE de l'utilisateur se ferment (« Me déconnecter
+   * partout ») ; avec `sid`, seuls ceux de cette session (déconnexion simple d'un appareil).
+   */
+  | { type: 'revoked'; sid?: string }
 
 const channel = (userId: string) => `rt:user:${userId}`
 

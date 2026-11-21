@@ -2,7 +2,7 @@ import { Queue, Worker } from 'bullmq'
 import nodemailer from 'nodemailer'
 import { MAIL_QUEUE, NOTIFY_QUEUE, createRedis, enqueueMail, type MailJob, type NotifyJob } from '../server/queue/mail'
 import { processDigest } from '../server/utils/digest'
-import { purgeLoginCodes } from '../server/utils/maintenance'
+import { purgeLoginCodes, purgeRevokedSessions } from '../server/utils/maintenance'
 import { checkEnv } from '../server/utils/env'
 import { log } from '../server/utils/logger'
 import { buildNewMessagesMail } from '../server/utils/notifyMail'
@@ -50,7 +50,8 @@ const maintenanceWorker = new Worker(
   async () => {
     const hashes = await purgeSenderHashes()
     const codes = await purgeLoginCodes()
-    log('info', 'maintenance horaire', { empreintesSupprimees: hashes, codesSupprimes: codes })
+    const sessions = await purgeRevokedSessions()
+    log('info', 'maintenance horaire', { empreintesSupprimees: hashes, codesSupprimes: codes, sessionsRevoqueesSupprimees: sessions })
   },
   { connection: createRedis() },
 )

@@ -9,6 +9,7 @@ const openStreams = new Map<string, Array<{ close: () => Promise<void> | void }>
 // Flux SSE privé : n'envoie que les événements de l'utilisateur connecté.
 export default defineEventHandler(async (event) => {
   const { user } = await requireValidSession(event)
+  const sid = user.sid
   setResponseHeader(event, 'X-Accel-Buffering', 'no') // nginx : ne pas mettre le flux en tampon
   const stream = createEventStream(event)
 
@@ -21,7 +22,9 @@ export default defineEventHandler(async (event) => {
 
   const unsubscribe = await subscribeToUser(user.id, (e) => {
     if (e.type === 'revoked') {
-      // Sessions révoquées : on coupe le flux ; la reconnexion du client recevra un 401.
+      // Révocation d'une seule session (sid) : les flux des autres appareils restent ouverts.
+      if (e.sid && e.sid !== sid) return
+      // On coupe le flux ; la reconnexion du client recevra un 401.
       void stream.close()
       return
     }

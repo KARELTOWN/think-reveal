@@ -13,6 +13,19 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/**
+ * Sessions fermées par une déconnexion simple (`sid` du cookie). `expires_at` = date d'expiration maximale du
+ * cookie : au-delà, la ligne est inutile et purgée par la maintenance horaire.
+ */
+export const revokedSessions = pgTable(
+  'revoked_sessions',
+  {
+    sid: uuid('sid').primaryKey(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('revoked_sessions_expires_at_idx').on(t.expiresAt)],
+)
+
 export const loginCodes = pgTable(
   'login_codes',
   {
