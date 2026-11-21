@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { getDb, schema } from '../../db'
 
-const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings'])
+const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings', 'confidentialite', 'conditions', 'cgu', 'mentions-legales'])
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event)

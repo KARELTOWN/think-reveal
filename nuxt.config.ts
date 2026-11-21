@@ -10,6 +10,9 @@ export default defineNuxtConfig({
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
       siteName: 'ThinkReveal',
       slogan: "Ce qu'ils pensent est révélé",
+      // Identité de l'éditeur et contact, affichés dans les pages légales (à renseigner dans l'environnement).
+      publisherName: process.env.NUXT_PUBLIC_PUBLISHER_NAME || '',
+      contactEmail: process.env.NUXT_PUBLIC_CONTACT_EMAIL || '',
     },
   },
   pwa: {
