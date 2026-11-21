@@ -18,13 +18,13 @@ export function senderSecret() {
  * pourrait sinon changer d'adresse à volonté pour échapper à la limite et au blocage.
  */
 export function normalizeIp(raw: string) {
-  const ip = raw.split('%')[0]
+  const ip = raw.split('%')[0] ?? raw
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
-  if (mapped) return mapped[1]
+  if (mapped?.[1]) return mapped[1]
   if (!isIPv6(ip)) return ip
   let groups: string[]
   if (ip.includes('::')) {
-    const [head, tail] = ip.split('::')
+    const [head = '', tail = ''] = ip.split('::')
     const left = head ? head.split(':') : []
     const right = tail ? tail.split(':') : []
     groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
@@ -82,5 +82,8 @@ let lastPurge = 0
 export function maybePurgeSenderHashes() {
   if (Date.now() - lastPurge < 60 * 60 * 1000) return
   lastPurge = Date.now()
-  purgeSenderHashes().catch(() => {})
+  purgeSenderHashes().catch((e) => {
+    lastPurge = 0 // échec : on réessaiera à la prochaine requête
+    console.warn(JSON.stringify({ level: 'warn', time: new Date().toISOString(), msg: 'purge des empreintes échouée', error: e instanceof Error ? e.message : String(e) }))
+  })
 }

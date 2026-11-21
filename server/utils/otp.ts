@@ -94,5 +94,6 @@ export async function findOrCreateUser(email: string) {
   const [existing] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1)
   if (existing) return existing
   const [created] = await db.insert(schema.users).values({ email }).returning()
+  if (!created) throw createError({ statusCode: 500, statusMessage: 'Création du compte impossible.' })
   return created
 }
