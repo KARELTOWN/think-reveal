@@ -5,6 +5,8 @@ const sent: any[] = []
 vi.mock('../server/queue/mail', () => ({ enqueueMail: async (j: any) => void sent.push(j) }))
 process.env.NUXT_SESSION_PASSWORD = 'x'.repeat(32)
 
+const { setRateStore, createMemoryStore } = await import('../server/utils/rateLimit')
+setRateStore(createMemoryStore()) // pas de Redis réel : compteurs d'échecs isolés par exécution
 const { issueCode, verifyCode } = await import('../server/utils/otp')
 const code = () => /\b(\d{6})\b/.exec(sent.at(-1).text)![1]
 
