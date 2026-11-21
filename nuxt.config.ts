@@ -14,6 +14,9 @@ export default defineNuxtConfig({
       slogan: "Ce qu'ils pensent est révélé",
       // Clé de site Turnstile (publique). Surcharge : NUXT_PUBLIC_TURNSTILE_SITE_KEY.
       turnstileSiteKey: '',
+      // Identité de l'éditeur et contact, affichés dans les pages légales (à renseigner dans l'environnement).
+      publisherName: process.env.NUXT_PUBLIC_PUBLISHER_NAME || '',
+      contactEmail: process.env.NUXT_PUBLIC_CONTACT_EMAIL || '',
     },
   },
   pwa: {

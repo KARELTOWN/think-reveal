@@ -3,9 +3,9 @@ import { getDb, schema } from '../../db'
 import { tooManyAttempts } from '../../utils/attempts'
 import { badRequest, readJsonObject, requireString, USERNAME_RE } from '../../utils/validate'
 
-const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings'])
 const MAX_ATTEMPTS = 10
 const WINDOW_MS = 10 * 60 * 1000
+const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings', 'confidentialite', 'conditions', 'cgu', 'mentions-legales'])
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event)

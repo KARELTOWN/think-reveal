@@ -71,7 +71,8 @@ async function submit() {
     </form>
     <div style="flex:1" />
     <p class="muted" style="margin:0;text-align:center;font-size:13px;line-height:1.45">
-      En continuant, tu acceptes les conditions d'utilisation et tu t'engages à ne pas harceler les autres.
+      En continuant, tu acceptes les <NuxtLink to="/conditions" class="legal-link">conditions d'utilisation</NuxtLink> et tu t'engages à ne pas harceler les autres.
+      <br><NuxtLink to="/confidentialite" class="legal-link">Politique de confidentialité</NuxtLink>
     </p>
     <section class="stack" style="gap:20px;margin-top:8px" aria-labelledby="how">
       <h2 id="how" style="margin:0;font-size:24px;font-weight:800">Comment ça marche</h2>
@@ -93,5 +94,6 @@ async function submit() {
 
 <style scoped>
 .faq { background: #fff; border: 1.5px solid var(--line-soft); border-radius: 16px; padding: 14px 16px; }
+.legal-link { color: var(--brand-ink); text-decoration: underline; }
 .faq summary { font-weight: 700; cursor: pointer; min-height: 24px; }
 </style>
