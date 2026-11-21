@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [develop, staging, production, main]
+    branches: [staging, production, main]
   pull_request:
+  # Appelé par deploy.yml (push sur develop) : évite de lancer deux fois les tests.
+  workflow_call:
 
 jobs:
   test:
@@ -28,6 +30,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       NUXT_SESSION_PASSWORD: ci-session-password-at-least-32-characters
       SENDER_HASH_SECRET: ci-sender-hash-secret-at-least-32-characters
+      OTP_HASH_SECRET: ci-otp-hash-secret-at-least-32-characters-long
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

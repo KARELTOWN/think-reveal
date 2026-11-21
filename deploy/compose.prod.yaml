@@ -1,0 +1,122 @@
+# Pile ThinkReveal pour le VPS (copiée par le workflow dans /opt/thinkreveal/compose.prod.yaml).
+# Aucune construction ici : l'image est publiée sur GHCR par .github/workflows/deploy.yml.
+# Le fichier .env voisin (modèle : deploy/env.example, généré par deploy/bootstrap.sh) fournit les secrets.
+# Aucun port n'est publié sur l'hôte : le Caddy de DocBanq (qui possède 80/443) joint l'app
+# par le réseau Docker partagé, via l'alias `thinkreveal-app`.
+#
+# Variables de pilotage (facultatives) :
+#   APP_TAG            tag de l'image (défaut : develop ; le workflow passe le sha du commit)
+#   APP_IMAGE          dépôt de l'image (défaut : ghcr.io/kareltown/thinkreveal ; sert aux tests locaux)
+#   DOCBANQ_NETWORK    nom du réseau Docker du Caddy de DocBanq (défaut : docbanq-prod_default)
+name: thinkreveal
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+# Variables communes à l'app et au worker. DATABASE_URL / REDIS_URL sont construites ici
+# (REDIS_PASSWORD doit être hexadécimal : il est inséré tel quel dans l'URL).
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER obligatoire}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB obligatoire}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD obligatoire}@redis:6379
+  SMTP_HOST: ${SMTP_HOST:?SMTP_HOST obligatoire}
+  # Les migrations sont une étape de déploiement dédiée (npm run db:migrate), pas un effet de bord du démarrage.
+  AUTO_MIGRATE: 'false'
+  NUXT_PUBLIC_SITE_URL: https://thinkreveal.karyup.fr
+  # Un seul proxy de confiance devant l'app : le Caddy de DocBanq (X-Forwarded-For lu sur 1 saut).
+  TRUST_PROXY: '1'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER obligatoire}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB obligatoire}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD obligatoire}
+    # noeviction : BullMQ ne tolère pas qu'on évince ses clés ; maxmemory reste sous la limite du conteneur.
+    command: ['sh', '-c', 'exec redis-server --appendonly yes --maxmemory 48mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logging
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/kareltown/thinkreveal}:${APP_TAG:-develop}
+    restart: unless-stopped
+    mem_limit: 320m
+    command: ['node', '.output/server/index.mjs']
+    env_file: [.env]
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=224
+      NUXT_SESSION_PASSWORD: ${NUXT_SESSION_PASSWORD:?NUXT_SESSION_PASSWORD obligatoire}
+      SENDER_HASH_SECRET: ${SENDER_HASH_SECRET:?SENDER_HASH_SECRET obligatoire}
+      OTP_HASH_SECRET: ${OTP_HASH_SECRET:?OTP_HASH_SECRET obligatoire}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?TURNSTILE_SECRET_KEY obligatoire}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      internal: {}
+      docbanq:
+        aliases: [thinkreveal-app]
+    logging: *logging
+
+  worker:
+    image: ${APP_IMAGE:-ghcr.io/kareltown/thinkreveal}:${APP_TAG:-develop}
+    restart: unless-stopped
+    mem_limit: 160m
+    command: ['npm', 'run', 'worker']
+    env_file: [.env]
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=112
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [internal]
+    logging: *logging
+
+networks:
+  # Réseau privé de la pile : postgres et redis n'existent que là (isolés de DocBanq).
+  # Pas `internal: true` : l'app et le worker doivent sortir (SMTP, vérification Turnstile).
+  internal: {}
+  # Réseau du Caddy de DocBanq (existe déjà, créé par le projet docbanq-prod).
+  docbanq:
+    external: true
+    name: ${DOCBANQ_NETWORK:-docbanq-prod_default}
+
+volumes:
+  pgdata:
+  redisdata:

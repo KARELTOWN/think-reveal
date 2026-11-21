@@ -24,6 +24,8 @@ COPY --chown=node:node package*.json ./
 # Le worker (`npm run worker`, via tsx) importe server/ ; l'app lit aussi server/db/migrations au démarrage.
 COPY --chown=node:node worker ./worker
 COPY --chown=node:node server ./server
+# Étape de déploiement dédiée des migrations : `npm run db:migrate` (scripts/migrate.ts).
+COPY --chown=node:node scripts ./scripts
 USER node
 EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]
