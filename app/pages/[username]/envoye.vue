@@ -7,7 +7,7 @@ useSeoMeta({ title: 'Message envoyé', robots: 'noindex' })
 
 <template>
   <main class="screen" style="align-items:center;text-align:center;justify-content:center">
-    <div style="width:96px;height:96px;border-radius:50%;background:var(--sun);display:flex;align-items:center;justify-content:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#17142B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></div>
+    <div style="width:96px;height:96px;border-radius:50%;background:var(--sun);display:flex;align-items:center;justify-content:center"><Icon name="lucide:circle-check" size="52" aria-hidden="true" style="color:var(--ink)" /></div>
     <h1 style="margin:0;font-size:36px;line-height:1.1;font-weight:800">Message envoyé !</h1>
     <p class="muted" style="margin:0;font-size:16px;line-height:1.45;max-width:300px">@{{ username }} le recevra dans sa boîte, sans savoir que c'est toi.</p>
     <section class="stack" style="width:100%;background:#fff;border:1.5px solid var(--line-soft);border-radius:22px;padding:20px;gap:14px;text-align:left">

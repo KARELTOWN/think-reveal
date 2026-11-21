@@ -1,5 +1,13 @@
 export default defineNuxtConfig({
-  modules: ['nuxt-auth-utils', '@vite-pwa/nuxt'],
+  modules: ['nuxt-auth-utils', '@vite-pwa/nuxt', '@nuxt/icon'],
+  // Icônes 100 % locales : collections lucide et simple-icons lues depuis node_modules (jamais le CDN ni l'API Iconify).
+  // Les icônes utilisées dans les composants sont embarquées dans le bundle client (scan) ; le reste est servi par l'app elle-même.
+  icon: {
+    provider: 'server',
+    fallbackToApi: false,
+    serverBundle: { collections: ['lucide', 'simple-icons'] },
+    clientBundle: { scan: true, sizeLimitKb: 256 },
+  },
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
