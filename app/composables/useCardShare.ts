@@ -197,15 +197,17 @@ export function useCardShare(src: CardImageSource, opts: { fileName: MaybeRefOrG
     } finally { busy.value = false }
   }
 
-  /** Bouton d'un réseau à lien web : feuille système si possible, sinon presse-papiers + intention de partage web. */
+  /**
+   * Bouton d'un réseau à lien web (WhatsApp, Telegram, X, Facebook) : DIRECT, sans feuille de partage du système.
+   * L'image est copiée dans le presse-papiers, puis la page du réseau s'ouvre avec le texte et le lien ; l'utilisateur
+   * colle l'image. La feuille de partage reste réservée au bouton « Partager » et aux réseaux sans lien web.
+   */
   async function shareTo(n: ShareNetwork) {
     if (busy.value) return
     const blob = prepared()
     if (!blob) return
     busy.value = true
     try {
-      if (canShareFiles.value && await sheet(blob) === 'done') return
-      canShareFiles.value = false
       const net = SHARE_NETWORKS.find((x) => x.id === n)!
       const copied = canCopyImage.value && await writeClipboard(blob)
       openIntent(networkIntentUrl(n, opts.link.value))
