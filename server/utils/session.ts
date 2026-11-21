@@ -25,21 +25,28 @@ export async function getDbSessionVersion(userId: string): Promise<number | null
   return row ? row.v : null
 }
 
-export async function isUserSessionRevoked(user: { id: string; sessionVersion?: number; sid?: string }) {
+/**
+ * Contrôle d'une session : révoquée ou non, et pseudo courant en base (un changement de pseudo fait depuis un
+ * autre appareil n'est pas dans ce cookie). Une seule requête : version + pseudo de l'utilisateur + EXISTS sur
+ * revoked_sessions (seulement si le cookie a un sid). Les cookies sans `sid` (émis avant la déconnexion par
+ * appareil) ne sont invalidés que par leur expiration naturelle ou par « Me déconnecter partout ».
+ */
+export async function checkUserSession(user: { id: string; sessionVersion?: number; sid?: string }): Promise<{ revoked: boolean; username: string | null }> {
   const db = await getDb()
-  // Une seule requête : version de l'utilisateur + EXISTS sur revoked_sessions (seulement si le cookie a un sid).
-  // Les cookies sans `sid` (émis avant la déconnexion par appareil) ne sont invalidés que par leur expiration
-  // naturelle ou par « Me déconnecter partout ».
   const sidRevoked = user.sid
     ? sql<boolean>`exists (select 1 from ${schema.revokedSessions} where ${schema.revokedSessions.sid} = ${user.sid})`
     : sql<boolean>`false`
   const [row] = await db
-    .select({ v: schema.users.sessionVersion, sidRevoked })
+    .select({ v: schema.users.sessionVersion, username: schema.users.username, sidRevoked })
     .from(schema.users)
     .where(eq(schema.users.id, user.id))
     .limit(1)
-  if (!row) return true // utilisateur supprimé
-  return row.sidRevoked === true || isSessionRevoked(user.sessionVersion, row.v)
+  if (!row) return { revoked: true, username: null } // utilisateur supprimé
+  return { revoked: row.sidRevoked === true || isSessionRevoked(user.sessionVersion, row.v), username: row.username }
+}
+
+export async function isUserSessionRevoked(user: { id: string; sessionVersion?: number; sid?: string }) {
+  return (await checkUserSession(user)).revoked
 }
 
 /** Durée de vie maximale d'un cookie de session (secondes) : celle de la configuration, sinon 7 jours. */
@@ -65,10 +72,13 @@ export async function revokeSession(sid: string, userId?: string) {
 /** Remplace `requireUserSession` : refuse (401) et efface le cookie d'une session révoquée. */
 export async function requireValidSession(event: any) {
   const session = await requireUserSession(event)
-  if (await isUserSessionRevoked(session.user)) {
+  const { revoked, username } = await checkUserSession(session.user)
+  if (revoked) {
     await clearUserSession(event)
     throw createError({ statusCode: 401, statusMessage: 'Session expirée, reconnecte-toi.' })
   }
+  // Le pseudo de la base fait foi (il a pu changer depuis un autre appareil).
+  if (session.user.username !== username) session.user = { ...session.user, username }
   return session
 }
 

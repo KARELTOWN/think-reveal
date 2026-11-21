@@ -61,6 +61,12 @@ Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker*
 - Compte : `GET /api/account/export` (export JSON), `DELETE /api/account` (suppression, messages et blocages en cascade). Boutons dans « Mon lien ».
 - Production : `docker compose -f docker-compose.prod.yaml --env-file .env up -d --build` (aucun port exposé pour postgres/redis, mot de passe Redis, variables obligatoires).
 
+## Changement de pseudo
+
+- Le premier choix de pseudo est libre. Ensuite, un changement est possible au plus **une fois tous les 30 jours** (`users.username_changed_at`) ; trop tôt : 429 avec `Retry-After` et la date du prochain changement. `GET /api/account/username` renvoie l'état (`canChange`, `nextChangeAt`).
+- L'**ancien pseudo est réservé 30 jours** à son ancien propriétaire (table `reserved_usernames`, anti-usurpation) : un autre utilisateur reçoit 409. Les réservations expirées sont purgées par la maintenance horaire du worker.
+- L'ancien lien répond 404 (comme un pseudo inconnu) ; les messages déjà reçus sont conservés. Les autres appareils voient le nouveau pseudo via le contrôle de session.
+
 ## Révocation des sessions
 
 - Chaque utilisateur a un `session_version` (table `users`), copié dans le cookie à la connexion. À chaque requête authentifiée (`requireValidSession`, et `GET /api/_auth/session` via le hook `fetch`), la version du cookie est comparée à celle de la base : si elle diffère ou si le compte n'existe plus, le cookie est effacé et la réponse est 401. Un cookie émis avant ce mécanisme (sans version) vaut 0.

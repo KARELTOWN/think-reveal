@@ -24,3 +24,13 @@ export async function purgeRevokedSessions(now = Date.now()) {
     .returning({ sid: schema.revokedSessions.sid })
   return rows.length
 }
+
+/** Supprime les réservations d'anciens pseudos expirées (déjà ignorées par les routes). Renvoie le nombre supprimé. */
+export async function purgeReservedUsernames(now = Date.now()) {
+  const db = await getDb()
+  const rows = await db
+    .delete(schema.reservedUsernames)
+    .where(lt(schema.reservedUsernames.reservedUntil, new Date(now)))
+    .returning({ username: schema.reservedUsernames.username })
+  return rows.length
+}

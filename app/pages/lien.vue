@@ -13,6 +13,62 @@ const canShare = ref(false)
 onMounted(() => (canShare.value = !!navigator.share))
 const share = () => navigator.share({ title: 'ThinkReveal', text: text.value, url: url.value }).catch(() => {})
 
+// Changement de pseudo : une fois tous les 30 jours, l'ancien pseudo reste réservé 30 jours.
+const { fetch: refreshSession } = useUserSession()
+const { confirm: confirmRename, toast: notify } = useConfirm()
+const { data: nameState, refresh: refreshName } = await useFetch('/api/account/username', {
+  default: () => ({ username: null as string | null, canChange: true, nextChangeAt: null as string | null, cooldownDays: 30 }),
+})
+const nextChangeText = computed(() =>
+  nameState.value.nextChangeAt ? new Date(nameState.value.nextChangeAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
+)
+const siteHost = useRuntimeConfig().public.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const renaming = ref(false)
+const newName = ref('')
+const nameServerError = ref('')
+const nameLoading = ref(false)
+watch(newName, (v) => {
+  const clean = stripLeadingAt(v)
+  if (clean !== v) newName.value = clean
+  nameServerError.value = ''
+})
+const newNameNormalized = computed(() => normalizeUsername(newName.value))
+const sameName = computed(() => !!newNameNormalized.value && newNameNormalized.value === user.value?.username)
+const newNameLiveError = computed(() => (newNameNormalized.value ? validateUsername(newNameNormalized.value) : null))
+const newNameError = computed(() => nameServerError.value || newNameLiveError.value || (sameName.value ? 'C\'est déjà ton pseudo.' : ''))
+const newNameInvalid = computed(() => !newNameNormalized.value || !!newNameLiveError.value || sameName.value)
+function startRename() {
+  newName.value = ''
+  nameServerError.value = ''
+  renaming.value = true
+}
+async function submitRename() {
+  if (newNameInvalid.value || nameLoading.value) return
+  nameServerError.value = ''
+  const target = newNameNormalized.value
+  const ok = await confirmRename({
+    title: `Changer ton pseudo en @${target} ?`,
+    text: 'Ton ancien lien ne fonctionnera plus. Pense à mettre à jour ta bio et tes stories. L\'ancien pseudo te reste réservé 30 jours.',
+    icon: 'warning',
+    confirmText: 'Changer mon pseudo',
+    danger: true,
+  })
+  if (!ok) return
+  nameLoading.value = true
+  try {
+    await $fetch('/api/auth/username', { method: 'POST', body: { username: target } })
+    await refreshSession()
+    await refreshName()
+    renaming.value = false
+    notify(`Ton pseudo est maintenant @${target}.`)
+  } catch (e: any) {
+    nameServerError.value = e?.data?.statusMessage || 'Pseudo indisponible.'
+    if (e?.statusCode === 429) await refreshName()
+  } finally {
+    nameLoading.value = false
+  }
+}
+
 // Désactivation temporaire du lien public.
 const { data: linkState, refresh: refreshLink } = await useFetch('/api/account/link', { default: () => ({ disabled: false }) })
 const accountError = ref('')
@@ -90,6 +146,27 @@ async function logoutAll() {
       </div>
     </div>
     <NuxtLink :to="`/${user?.username}`" class="btn sec">Voir ma page publique</NuxtLink>
+    <section class="stack" style="gap:10px" aria-labelledby="pseudo-title">
+      <span id="pseudo-title" class="muted" style="font-size:13px;font-weight:700"><Icon name="lucide:at-sign" size="14" aria-hidden="true" /> Mon pseudo</span>
+      <p style="margin:0;font-size:18px;font-weight:800;overflow-wrap:anywhere">@{{ user?.username }}</p>
+      <p v-if="!nameState.canChange" id="pseudo-delay" class="muted" style="margin:0;font-size:14px;line-height:1.45;display:flex;gap:6px;align-items:flex-start"><Icon name="lucide:clock" size="16" aria-hidden="true" style="flex:none;margin-top:2px" />Prochain changement possible le {{ nextChangeText }}.</p>
+      <p v-else-if="!renaming" class="muted" style="margin:0;font-size:14px;line-height:1.45">Tu peux changer ton pseudo une fois tous les 30 jours.</p>
+      <button v-if="!renaming" class="btn sec" style="min-height:48px;font-size:14px" :disabled="!nameState.canChange" :aria-describedby="nameState.canChange ? undefined : 'pseudo-delay'" @click="startRename"><Icon name="lucide:pencil" size="18" aria-hidden="true" />Changer mon pseudo</button>
+      <form v-else class="stack" style="gap:10px" @submit.prevent="submitRename">
+        <div>
+          <label class="lb" for="new-user">Nouveau pseudo</label>
+          <input
+            id="new-user" v-model="newName" class="in" placeholder="nouveau_pseudo" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" required
+            :aria-invalid="newNameError ? 'true' : 'false'" :aria-describedby="newNameError ? 'new-user-help new-user-err' : 'new-user-help'"
+          >
+          <p id="new-user-help" class="muted" style="margin:8px 0 0;font-size:13px;line-height:1.4">{{ USERNAME_HELP }}</p>
+          <p v-if="newNameError" id="new-user-err" class="err" role="alert" style="margin-top:8px">{{ newNameError }}</p>
+          <div class="muted" style="margin-top:8px;font-size:14px;overflow-wrap:anywhere">Ton nouveau lien : {{ siteHost }}/<b style="color:var(--brand-ink)">{{ newNameNormalized || 'pseudo' }}</b></div>
+        </div>
+        <button class="btn pri" type="submit" :disabled="nameLoading || newNameInvalid"><Icon name="lucide:check" size="18" aria-hidden="true" />Changer mon pseudo</button>
+        <button class="btn sec" type="button" style="min-height:48px;font-size:14px" @click="renaming = false"><Icon name="lucide:x" size="18" aria-hidden="true" />Annuler</button>
+      </form>
+    </section>
     <section class="stack" style="gap:10px">
       <button class="btn sec" style="min-height:48px;font-size:14px" @click="toggleLink">{{ linkState.disabled ? 'Réactiver mon lien public' : 'Désactiver temporairement mon lien' }}</button>
       <a href="/api/account/export" download class="btn sec" style="min-height:48px;font-size:14px">Exporter mes données</a>
