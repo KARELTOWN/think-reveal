@@ -8,6 +8,8 @@ const inputs = ref<HTMLInputElement[]>([])
 const error = ref('')
 const loading = ref(false)
 const wait = ref(45)
+const turnstileToken = ref('')
+const widget = ref<{ reset: () => void }>()
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   inputs.value[0]?.focus()
@@ -55,10 +57,14 @@ async function submit() {
 async function resend() {
   error.value = ''
   try {
-    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value } })
+    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value, turnstileToken: turnstileToken.value } })
     wait.value = 45
   } catch (e: any) {
     error.value = e?.data?.statusMessage || 'Impossible de renvoyer le code.'
+  } finally {
+    // Le jeton est consommé : un nouveau est nécessaire pour un prochain renvoi.
+    turnstileToken.value = ''
+    widget.value?.reset()
   }
 }
 </script>
@@ -82,7 +88,8 @@ async function resend() {
     <button class="btn pri" :disabled="loading || digits.some((d) => !d)" @click="submit">{{ loading ? 'Vérification…' : 'Valider le code' }}</button>
     <div class="muted stack" style="gap:12px;align-items:center;font-size:15px">
       <span>Tu n'as rien reçu ? Vérifie tes spams.</span>
-      <button style="background:none;border:0;font:700 15px 'DM Sans',sans-serif;color:var(--brand-ink);min-height:44px;cursor:pointer" :disabled="wait > 0" @click="resend">
+      <TurnstileWidget ref="widget" @success="turnstileToken = $event" @expired="turnstileToken = ''" @error="turnstileToken = ''" />
+      <button style="background:none;border:0;font:700 15px 'DM Sans',sans-serif;color:var(--brand-ink);min-height:44px;cursor:pointer" :disabled="wait > 0 || !turnstileToken" @click="resend">
         {{ wait > 0 ? `Renvoyer le code (0:${String(wait).padStart(2, '0')})` : 'Renvoyer le code' }}
       </button>
       <NuxtLink to="/" style="font-weight:700">Changer d'email</NuxtLink>

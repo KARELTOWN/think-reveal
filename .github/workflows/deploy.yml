@@ -1,0 +1,212 @@
+name: Deploy (develop)
+
+# Push sur develop : tests -> image GHCR -> déploiement sur le VPS (voir deploy/README.md).
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+# Un seul déploiement à la fois ; on ne coupe jamais un déploiement en cours.
+concurrency:
+  group: deploy-develop
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/kareltown/thinkreveal
+  SITE_URL: https://thinkreveal.karyup.fr
+  REMOTE_DIR: /opt/thinkreveal
+  DOCBANQ_DIR: /opt/docbanq
+
+jobs:
+  # Réutilise le CI existant (base et Redis de service, typecheck, tests).
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Image unique : sert l'app (node .output/server/index.mjs) et le worker (npm run worker).
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:develop
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # Environnement GitHub « production-develop » (Settings > Environments) : créé automatiquement
+    # au premier run ; on peut y ajouter des protections (relecteurs requis, etc.).
+    environment: production-develop
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Préparer SSH
+        run: |
+          set -euo pipefail
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Le secret de dépôt $v est vide ou absent (voir deploy/README.md, section Secrets)."
+              exit 1
+            fi
+          done
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          {
+            echo "Host vps"
+            echo "  HostName $VPS_HOST"
+            echo "  User $VPS_USER"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  ServerAliveInterval 30"
+          } > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Pré-vol (serveur prêt ?)
+        run: |
+          ssh vps 'bash -s' <<'REMOTE'
+          set -eu
+          if [ ! -d /opt/thinkreveal ] || [ ! -f /opt/thinkreveal/.env ]; then
+            echo "::error::/opt/thinkreveal/.env est absent sur le VPS. Exécutez une fois deploy/bootstrap.sh sur le serveur puis renseignez le .env (voir deploy/README.md)."
+            exit 1
+          fi
+          if grep -Eq '^[^#]*CHANGE_ME' /opt/thinkreveal/.env; then
+            echo "::error::/opt/thinkreveal/.env contient encore la valeur factice CHANGE_ME. Renseignez les variables suivantes (deploy/bootstrap.sh les liste) :"
+            grep -E '^[^#]*CHANGE_ME' /opt/thinkreveal/.env | cut -d= -f1 | sed 's/^/  - /'
+            exit 1
+          fi
+          if [ ! -d /opt/docbanq/caddy-sites ]; then
+            echo "::error::/opt/docbanq/caddy-sites est absent. Exécutez deploy/bootstrap.sh et appliquez le patch DocBanq décrit dans deploy/README.md."
+            exit 1
+          fi
+          echo "Pré-vol OK."
+          REMOTE
+
+      - name: Envoyer la pile et le site Caddy
+        run: |
+          set -euo pipefail
+          scp deploy/compose.prod.yaml "vps:${REMOTE_DIR}/compose.prod.yaml"
+          scp deploy/thinkreveal.caddy "vps:${DOCBANQ_DIR}/caddy-sites/thinkreveal.caddy"
+
+      - name: Connexion GHCR sur le VPS
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Le jeton passe uniquement par l'entrée standard (jamais en argument ni dans les journaux).
+          printf '%s\n%s' "$GHCR_USER" "$GHCR_TOKEN" | ssh vps 'IFS= read -r u; docker login ghcr.io -u "$u" --password-stdin'
+
+      - name: Mise à jour, migrations, démarrage, vérifications
+        env:
+          APP_TAG: ${{ github.sha }}
+        run: |
+          ssh vps 'bash -s' -- "$APP_TAG" "$SITE_URL" <<'REMOTE'
+          set -euo pipefail
+          TAG="$1"
+          SITE_URL="$2"
+          cd /opt/thinkreveal
+          export COMPOSE_FILE=compose.prod.yaml
+          export APP_TAG="$TAG"
+          DOCBANQ="docker compose -f /opt/docbanq/compose.prod.yaml"
+
+          echo "==> Téléchargement des images (tag ${TAG})"
+          docker compose pull
+
+          echo "==> Base et Redis (attente du healthcheck)"
+          docker compose up -d --wait --wait-timeout 180 postgres redis
+
+          echo "==> Migrations (étape dédiée, avant le démarrage)"
+          docker compose run --rm -T --no-deps app npm run db:migrate
+
+          echo "==> Démarrage de la pile"
+          docker compose up -d --remove-orphans
+          docker image prune -f
+
+          echo "==> Caddy (DocBanq) : validation et rechargement"
+          if ! $DOCBANQ exec -T caddy test -d /etc/caddy/sites \
+             || ! $DOCBANQ exec -T caddy grep -q 'import /etc/caddy/sites' /etc/caddy/Caddyfile; then
+            echo "::error::Le Caddy de DocBanq n'importe pas /etc/caddy/sites/*.caddy. Appliquez d'abord le patch DocBanq décrit dans deploy/README.md (section Prérequis), puis relancez."
+            exit 1
+          fi
+          $DOCBANQ exec -T caddy caddy validate --config /etc/caddy/Caddyfile
+          $DOCBANQ exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+
+          rollback() {
+            echo "::error::$1"
+            if [ -s .last_good_tag ]; then
+              PREV="$(cat .last_good_tag)"
+              echo "==> Retour à l'image précédente (${PREV})"
+              APP_TAG="$PREV" docker compose up -d --remove-orphans || true
+            else
+              echo "Aucun tag sain enregistré (.last_good_tag) : pas de retour arrière possible."
+            fi
+            echo "==> 80 dernières lignes de journaux (app)"
+            docker compose logs --tail 80 app || true
+            echo "==> 80 dernières lignes de journaux (worker)"
+            docker compose logs --tail 80 worker || true
+            exit 1
+          }
+
+          echo "==> Santé interne (jusqu'à 5 min)"
+          ok=0
+          for _ in $(seq 1 60); do
+            if docker compose exec -T app wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          [ "$ok" = 1 ] || rollback "L'application ne répond pas sur /api/health après 5 minutes."
+          echo "Santé interne OK."
+
+          echo "==> Vérification externe ${SITE_URL}/api/health"
+          ok=0
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 15 "${SITE_URL}/api/health" >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+            echo "Tentative ${i}/12 sans réponse (le certificat peut être en cours d'émission), nouvel essai dans 10 s."
+            sleep 10
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::${SITE_URL}/api/health injoignable de l'extérieur (DNS, certificat ou Caddy ?). L'application est saine en interne ; pas de retour arrière."
+            $DOCBANQ logs --tail 40 caddy || true
+            exit 1
+          fi
+
+          echo "$TAG" > .last_good_tag
+          echo "Déploiement réussi : ${TAG}"
+          REMOTE
+
+      - name: Déconnexion GHCR et nettoyage
+        if: always()
+        run: |
+          ssh vps 'docker logout ghcr.io' || true
+          rm -f ~/.ssh/deploy_key

@@ -1,10 +1,14 @@
 import { Queue, Worker } from 'bullmq'
 import nodemailer from 'nodemailer'
-import { and, eq, gt, count } from 'drizzle-orm'
 import { MAIL_QUEUE, NOTIFY_QUEUE, createRedis, enqueueMail, type MailJob, type NotifyJob } from '../server/queue/mail'
-import { getDb, schema } from '../server/db'
+import { processDigest } from '../server/utils/digest'
+import { purgeLoginCodes, purgeRevokedSessions, purgeReservedUsernames } from '../server/utils/maintenance'
+import { checkEnv } from '../server/utils/env'
+import { log } from '../server/utils/logger'
 import { buildNewMessagesMail } from '../server/utils/notifyMail'
 import { purgeSenderHashes } from '../server/utils/privacy'
+
+checkEnv('worker')
 
 const transport = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'localhost',
@@ -31,34 +35,33 @@ const worker = new Worker<MailJob>(
 const notifyWorker = new Worker<NotifyJob>(
   NOTIFY_QUEUE,
   async (job) => {
-    const db = await getDb()
-    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, job.data.userId)).limit(1)
-    if (!user) return
-    const since = user.notifiedAt ?? new Date(0)
-    const [{ n }] = await db
-      .select({ n: count() })
-      .from(schema.messages)
-      .where(and(eq(schema.messages.userId, user.id), gt(schema.messages.createdAt, since)))
-    if (!n) return
-    await enqueueMail({ to: user.email, ...buildNewMessagesMail(n, process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000') })
-    await db.update(schema.users).set({ notifiedAt: new Date() }).where(eq(schema.users.id, user.id))
+    const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+    await processDigest(job.data.userId, (email, n) => enqueueMail({ to: email, ...buildNewMessagesMail(n, siteUrl) }))
   },
   { connection: createRedis(), concurrency: 5 },
 )
 notifyWorker.on('failed', (job, err) => console.error(`[notify] échec (${job?.id}) : ${err.message}`))
 
-/** Maintenance horaire : supprime les empreintes d'expéditeurs de plus de 24 h (sauf messages signalés). */
+/** Maintenance horaire : empreintes d'expéditeurs de plus de 24 h (sauf messages signalés) et codes de connexion expirés ou consommés de plus de 24 h, sessions révoquées expirées, réservations de pseudo expirées. */
 const MAINTENANCE_QUEUE = 'maintenance'
 await new Queue(MAINTENANCE_QUEUE, { connection: createRedis() }).upsertJobScheduler('purge-sender-hashes', { every: 60 * 60 * 1000 }, { name: 'purge' })
 const maintenanceWorker = new Worker(
   MAINTENANCE_QUEUE,
   async () => {
-    const n = await purgeSenderHashes()
-    console.log(`[maintenance] ${n} empreinte(s) supprimée(s)`)
+    const hashes = await purgeSenderHashes()
+    const codes = await purgeLoginCodes()
+    const sessions = await purgeRevokedSessions()
+    const pseudos = await purgeReservedUsernames()
+    log('info', 'maintenance horaire', { empreintesSupprimees: hashes, codesSupprimes: codes, sessionsRevoqueesSupprimees: sessions, pseudosReservesSupprimes: pseudos })
   },
   { connection: createRedis() },
 )
 maintenanceWorker.on('failed', (job, err) => console.error(`[maintenance] échec : ${err.message}`))
+
+// Erreurs de connexion Redis/BullMQ : journalisées, jamais fatales (ioredis se reconnecte).
+for (const [name, w] of Object.entries({ mail: worker, notify: notifyWorker, maintenance: maintenanceWorker })) {
+  w.on('error', (err) => log('warn', `[${name}] erreur du worker`, { error: err.message }))
+}
 
 worker.on('completed', (job) => console.log(`[mail] envoyé (${job.id})`))
 worker.on('failed', (job, err) =>

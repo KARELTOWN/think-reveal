@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "link_disabled" boolean DEFAULT false NOT NULL;

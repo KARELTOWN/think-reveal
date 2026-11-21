@@ -4,10 +4,43 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
   username: text('username').unique(),
+  // Date du dernier changement de pseudo (NULL tant que l'utilisateur n'a jamais changé : le premier choix est libre).
+  usernameChangedAt: timestamp('username_changed_at', { withTimezone: true }),
+  // Lien public désactivé temporairement par son propriétaire (la page et l'API répondent comme s'il n'existait pas).
+  linkDisabled: boolean('link_disabled').notNull().default(false),
   // Dernier mail de notification « nouveaux messages » envoyé à cet utilisateur.
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  // Incrémenté pour révoquer toutes les sessions de l'utilisateur (voir server/utils/session.ts).
+  sessionVersion: integer('session_version').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/**
+ * Sessions fermées par une déconnexion simple (`sid` du cookie). `expires_at` = date d'expiration maximale du
+ * cookie : au-delà, la ligne est inutile et purgée par la maintenance horaire.
+ */
+export const revokedSessions = pgTable(
+  'revoked_sessions',
+  {
+    sid: uuid('sid').primaryKey(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('revoked_sessions_expires_at_idx').on(t.expiresAt)],
+)
+
+/**
+ * Anciens pseudos réservés 30 jours à leur ancien propriétaire (anti-usurpation). Les lignes expirées sont
+ * ignorées par les routes et purgées par la maintenance horaire.
+ */
+export const reservedUsernames = pgTable(
+  'reserved_usernames',
+  {
+    username: text('username').primaryKey(),
+    ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    reservedUntil: timestamp('reserved_until', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('reserved_usernames_reserved_until_idx').on(t.reservedUntil)],
+)
 
 export const loginCodes = pgTable(
   'login_codes',

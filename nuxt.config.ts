@@ -1,15 +1,30 @@
 export default defineNuxtConfig({
-  modules: ['nuxt-auth-utils', '@vite-pwa/nuxt'],
+  modules: ['nuxt-auth-utils', '@vite-pwa/nuxt', '@nuxt/icon'],
+  // Icônes 100 % locales : collections lucide et simple-icons lues depuis node_modules (jamais le CDN ni l'API Iconify).
+  // Les icônes utilisées dans les composants sont embarquées dans le bundle client (scan) ; le reste est servi par l'app elle-même.
+  icon: {
+    provider: 'server',
+    fallbackToApi: false,
+    serverBundle: { collections: ['lucide', 'simple-icons'] },
+    clientBundle: { scan: true, sizeLimitKb: 256 },
+  },
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
+    // Clé secrète Turnstile : serveur uniquement (jamais dans public). Lue via TURNSTILE_SECRET_KEY (server/utils/turnstile.ts).
+    turnstileSecretKey: '',
     // Session : cookie de connexion valable 7 jours, puis déconnexion (il faut redemander un code).
-    session: { maxAge: 60 * 60 * 24 * 7, cookie: { sameSite: 'lax' } },
+    session: { maxAge: 60 * 60 * 24 * 7, cookie: { sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production' } },
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
       siteName: 'ThinkReveal',
       slogan: "Ce qu'ils pensent est révélé",
+      // Clé de site Turnstile (publique). Surcharge : NUXT_PUBLIC_TURNSTILE_SITE_KEY.
+      turnstileSiteKey: '',
+      // Identité de l'éditeur et contact, affichés dans les pages légales (à renseigner dans l'environnement).
+      publisherName: process.env.NUXT_PUBLIC_PUBLISHER_NAME || '',
+      contactEmail: process.env.NUXT_PUBLIC_CONTACT_EMAIL || '',
     },
   },
   pwa: {

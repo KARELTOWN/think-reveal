@@ -33,17 +33,22 @@ if (loggedIn.value) await navigateTo(user.value?.username ? '/messages' : '/pseu
 const email = useState('loginEmail', () => '')
 const error = ref('')
 const loading = ref(false)
+const turnstileToken = ref('')
+const widget = ref<{ reset: () => void }>()
 
 async function submit() {
   error.value = ''
   loading.value = true
   try {
-    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value } })
+    await $fetch('/api/auth/request-code', { method: 'POST', body: { email: email.value, turnstileToken: turnstileToken.value } })
     await navigateTo('/verify')
   } catch (e: any) {
     error.value = e?.data?.statusMessage || 'Impossible d’envoyer le code.'
   } finally {
     loading.value = false
+    // Un jeton ne sert qu'une fois : on en redemande un (succès ou erreur).
+    turnstileToken.value = ''
+    widget.value?.reset()
   }
 }
 </script>
@@ -60,12 +65,14 @@ async function submit() {
         <label class="lb" for="email">Ton email</label>
         <input id="email" v-model="email" class="in" type="email" placeholder="toi@email.com" autocomplete="email" required>
       </div>
+      <TurnstileWidget ref="widget" @success="turnstileToken = $event" @expired="turnstileToken = ''" @error="turnstileToken = ''" />
       <p v-if="error" class="err" role="alert">{{ error }}</p>
-      <button class="btn pri" type="submit" :disabled="loading">{{ loading ? 'Envoi…' : 'Recevoir mon code' }}</button>
+      <button class="btn pri" type="submit" :disabled="loading || !turnstileToken">{{ loading ? 'Envoi…' : 'Recevoir mon code' }}</button>
     </form>
     <div style="flex:1" />
     <p class="muted" style="margin:0;text-align:center;font-size:13px;line-height:1.45">
-      En continuant, tu acceptes les conditions d'utilisation et tu t'engages à ne pas harceler les autres.
+      En continuant, tu acceptes les <NuxtLink to="/conditions" class="legal-link">conditions d'utilisation</NuxtLink> et tu t'engages à ne pas harceler les autres.
+      <br><NuxtLink to="/confidentialite" class="legal-link">Politique de confidentialité</NuxtLink>
     </p>
     <section class="stack" style="gap:20px;margin-top:8px" aria-labelledby="how">
       <h2 id="how" style="margin:0;font-size:24px;font-weight:800">Comment ça marche</h2>
@@ -87,5 +94,6 @@ async function submit() {
 
 <style scoped>
 .faq { background: #fff; border: 1.5px solid var(--line-soft); border-radius: 16px; padding: 14px 16px; }
+.legal-link { color: var(--brand-ink); text-decoration: underline; display: inline-block; padding: 13px 6px; margin: -4px 0; }
 .faq summary { font-weight: 700; cursor: pointer; min-height: 24px; }
 </style>

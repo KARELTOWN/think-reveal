@@ -1,57 +1,81 @@
 <script setup lang="ts">
+import { APP_ONLY_NETWORKS, SHARE_NETWORKS } from '~/composables/useCardShare'
+import { CARD_FORMATS, CARD_THEMES, DEFAULT_THEME_ID, formatById, themeById, type CardFormatId } from '~/utils/cardThemes'
+
 definePageMeta({ middleware: 'auth' })
 useSeoMeta({ title: 'Partager ce message', robots: 'noindex' })
 const id = String(useRoute().params.id)
 const { user } = useUserSession()
 const { url, display } = useShareLink()
-const { data: messages } = await useFetch('/api/messages', { default: () => [] })
-const message = computed(() => messages.value.find((m) => m.id === id))
+const { data: message } = await useFetch(`/api/messages/${id}`)
 if (!message.value) throw createError({ statusCode: 404, statusMessage: 'Message introuvable', fatal: true })
+// Message déjà lu avant cette ouverture : la carte se révèle toute seule.
+const wasRead = !!message.value.readAt
 if (!message.value.readAt) $fetch(`/api/messages/${id}`, { method: 'PATCH' }).catch(() => {})
 
-const colors = [
-  { name: 'Violet', hex: '#5B3DF5' },
-  { name: 'Encre', hex: '#17142B' },
-  { name: 'Corail', hex: '#E8503A' },
-  { name: 'Menthe', hex: '#0F8F6B' },
-]
-const color = ref(colors[0].hex)
-const card = ref<{ toBlob: () => Promise<Blob> }>()
-const status = ref('')
+// ---- Thème et format (mémorisés dans le navigateur)
+const THEME_KEY = 'thr:card-theme'
+const FORMAT_KEY = 'thr:card-format'
+const themeId = ref(DEFAULT_THEME_ID)
+const formatId = ref<CardFormatId>('story')
+const theme = computed(() => themeById(themeId.value))
+function remember(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch { /* navigation privée, stockage bloqué */ }
+}
+function pickTheme(t: string) { themeId.value = t; remember(THEME_KEY, t) }
+function pickFormat(f: CardFormatId) { formatId.value = f; remember(FORMAT_KEY, f) }
 
-const fileName = `thinkreveal-${id.slice(0, 8)}.png`
-async function download() {
-  const blob = await card.value!.toBlob()
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = fileName
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  status.value = 'Image téléchargée'
+// ---- Carte et partage
+const card = ref<{ toBlob: () => Promise<Blob> }>()
+const fileName = computed(() => `thinkreveal-${id.slice(0, 8)}-${formatId.value}.png`)
+const { canShareFiles, busy, status, statusKind, share, shareTo, shareFile, download, copyImage } = useCardShare(
+  () => card.value!.toBlob(),
+  { fileName, link: url },
+)
+
+// ---- Révélation (écran seulement : jamais dans l'image exportée)
+const phase = ref<'sealed' | 'opening' | 'open'>('sealed')
+const confetti = ref<{ x: number; y: number; r: number; c: string; d: number; w: number }[]>([])
+const shareBtn = ref<HTMLButtonElement>()
+let timers: ReturnType<typeof setTimeout>[] = []
+function reveal(byUser = false) {
+  if (phase.value !== 'sealed') return
+  let still = false
+  try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { /* */ }
+  if (still) { phase.value = 'open'; return }
+  const palette = ['#FFD84D', '#5B3DF5', '#FFFFFF', '#FF6B4A', '#2CC9A0']
+  confetti.value = Array.from({ length: 26 }, (_, i) => {
+    const a = (i / 26) * Math.PI * 2 + Math.random() * 0.5
+    const dist = 90 + Math.random() * 130
+    return { x: Math.cos(a) * dist, y: Math.sin(a) * dist - 40, r: Math.round(Math.random() * 540 - 270), c: palette[i % palette.length]!, d: Math.round(Math.random() * 160), w: 6 + Math.round(Math.random() * 6) }
+  })
+  phase.value = 'opening'
+  timers.push(setTimeout(() => { phase.value = 'open'; confetti.value = []; if (byUser) nextTick(() => shareBtn.value?.focus({ preventScroll: true })) }, 1100))
 }
-const canShare = ref(false)
-onMounted(() => (canShare.value = !!navigator.canShare))
-async function publish() {
-  const blob = await card.value!.toBlob()
-  const file = new File([blob], fileName, { type: 'image/png' })
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], text: `Envoie-moi un message anonyme : ${url.value}` }) } catch {}
-  } else {
-    await download()
-    status.value = 'Image téléchargée : publie-la depuis ta galerie'
-  }
-}
+onMounted(() => {
+  try {
+    themeId.value = themeById(localStorage.getItem(THEME_KEY)).id
+    formatId.value = formatById(localStorage.getItem(FORMAT_KEY)).id
+  } catch { /* valeurs par défaut */ }
+  let still = false
+  try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { /* */ }
+  if (still) phase.value = 'open'
+  else if (wasRead) timers.push(setTimeout(() => reveal(), 600))
+})
+onBeforeUnmount(() => timers.forEach(clearTimeout))
+
+const { confirm, toast } = useConfirm()
 async function remove() {
-  if (!confirm('Supprimer ce message ?')) return
+  if (!await confirm({ title: 'Supprimer ce message ?', text: 'Il disparaîtra définitivement de ta boîte.', icon: 'warning', confirmText: 'Supprimer', danger: true })) return
   await $fetch(`/api/messages/${id}`, { method: 'DELETE' })
   await navigateTo('/messages')
+  toast('Message supprimé')
 }
 async function report() {
-  if (!confirm("Signaler ce message comme abusif ? L'expéditeur ne pourra plus t'écrire.")) return
+  if (!await confirm({ title: 'Signaler ce message ?', text: "L'expéditeur ne pourra plus t'écrire.", icon: 'warning', confirmText: 'Signaler', danger: true })) return
   const res = await $fetch<{ blocked: boolean }>(`/api/messages/${id}/report`, { method: 'POST' })
-  status.value = res.blocked
-    ? "Message signalé. L'expéditeur ne peut plus t'écrire."
-    : "Message signalé. Trop ancien (plus de 24 h) pour bloquer l'expéditeur."
+  if (res.blocked) toast("Message signalé. L'expéditeur ne peut plus t'écrire.")
+  else toast("Message signalé. Trop ancien (plus de 24 h) pour bloquer l'expéditeur.", 'info')
 }
 </script>
 
@@ -59,34 +83,128 @@ async function report() {
   <main class="screen" style="gap:16px;padding-top:24px">
     <div style="display:flex;align-items:center;justify-content:space-between">
       <NuxtLink to="/messages" class="iconbtn" aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#17142B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg></NuxtLink>
-      <span class="d" style="font-size:18px;font-weight:800">Partager ce message</span>
+      <h1 class="d" style="font-size:18px;font-weight:800;margin:0">Partager ce message</h1>
       <span style="width:44px" />
     </div>
-    <div style="border-radius:26px;padding:24px 16px" :style="{ background: color }">
+
+    <!-- Le texte du message reste disponible pour les lecteurs d'écran, même quand la carte est scellée. -->
+    <p class="sr-only">Message anonyme reçu : {{ message!.body }}</p>
+
+    <div class="stage" :class="phase" :style="{ maxWidth: formatId === 'story' ? '300px' : '380px' }">
       <ClientOnly>
-        <MessageCard ref="card" :body="message!.body" :username="user!.username!" :link="display" :color="color" />
+        <div class="cardwrap">
+          <MessageCard ref="card" :body="message!.body" :username="user!.username!" :link="display" :theme="themeId" :format="formatId" />
+        </div>
+        <button v-if="phase !== 'open'" class="seal" :class="{ going: phase === 'opening' }" type="button" aria-label="Message scellé : touche pour révéler" :disabled="phase === 'opening'" @click="reveal(true)">
+          <span class="seal-icon"><Icon name="lucide:mail" size="34" aria-hidden="true" /></span>
+          <span class="seal-title d">Message scellé</span>
+          <span class="seal-cta">Touche pour révéler</span>
+        </button>
+        <div v-if="confetti.length" class="burst" aria-hidden="true">
+          <span class="flash" />
+          <i v-for="(p, i) in confetti" :key="i" :style="{ '--x': p.x + 'px', '--y': p.y + 'px', '--r': p.r + 'deg', '--d': p.d + 'ms', '--w': p.w + 'px', background: p.c }" />
+        </div>
       </ClientOnly>
     </div>
-    <div style="display:flex;align-items:center;justify-content:space-between">
-      <span class="muted" style="font-size:13px;font-weight:700">Couleur du fond</span>
-      <div style="display:flex;gap:4px">
-        <button
-          v-for="c in colors" :key="c.hex" class="sw" :aria-label="c.name + (c.hex === color ? ', sélectionné' : '')" :aria-pressed="c.hex === color"
-          :style="{ background: c.hex, boxShadow: c.hex === color ? '0 0 0 3px #F7F5FF,0 0 0 5px #17142B' : 'none' }" @click="color = c.hex"
-        />
+
+    <section aria-labelledby="fmt-h" class="stack" style="gap:8px">
+      <h2 id="fmt-h" class="sect"><Icon name="lucide:image" size="18" aria-hidden="true" />Format</h2>
+      <div class="seg" role="radiogroup" aria-labelledby="fmt-h">
+        <button v-for="f in CARD_FORMATS" :key="f.id" type="button" role="radio" class="segbtn" :class="{ on: formatId === f.id }" :aria-checked="formatId === f.id" @click="pickFormat(f.id)">
+          <b>{{ f.label }}</b><span>{{ f.hint }}</span>
+        </button>
       </div>
+    </section>
+
+    <section aria-labelledby="theme-h" class="stack" style="gap:8px">
+      <h2 id="theme-h" class="sect"><Icon name="lucide:palette" size="18" aria-hidden="true" />Thème : {{ theme.name }}</h2>
+      <div class="themes" role="radiogroup" aria-labelledby="theme-h">
+        <button v-for="t in CARD_THEMES" :key="t.id" type="button" role="radio" class="tbtn" :class="{ on: themeId === t.id }" :aria-checked="themeId === t.id" :aria-label="`Thème ${t.name}`" @click="pickTheme(t.id)">
+          <ClientOnly><CardThemeThumb :theme="t.id" /></ClientOnly>
+          <span>{{ t.name }}</span>
+        </button>
+      </div>
+    </section>
+
+    <p v-if="status" :class="statusKind === 'error' ? 'err' : 'muted'" role="status" style="margin:0;text-align:center;font-weight:700">{{ status }}</p>
+
+    <button ref="shareBtn" class="btn pri" :disabled="busy" @click="share"><Icon name="lucide:share-2" size="22" aria-hidden="true" />Partager</button>
+    <p class="muted hint">
+      <template v-if="canShareFiles">Ouvre la feuille de partage de ton appareil : choisis WhatsApp, Instagram (story), Snapchat, Telegram… l'image est déjà jointe.</template>
+      <template v-else>Ton navigateur n'ouvre pas la feuille de partage avec une image. « Partager » copie l'image : colle-la ensuite dans l'app de ton choix.</template>
+    </p>
+
+    <div class="nets" role="group" aria-label="Partager sur un réseau">
+      <button v-for="n in SHARE_NETWORKS" :key="n.id" type="button" class="btn sec net" :disabled="busy" :aria-label="`Partager sur ${n.name}`" @click="shareTo(n.id)">
+        <Icon :name="n.icon" size="22" aria-hidden="true" />{{ n.name }}
+      </button>
+      <template v-if="canShareFiles">
+        <button v-for="n in APP_ONLY_NETWORKS" :key="n.id" type="button" class="btn sec net" :disabled="busy" :aria-label="`Partager sur ${n.name} via la feuille de partage`" @click="shareFile">
+          <Icon :name="n.icon" size="22" aria-hidden="true" />{{ n.name }}
+        </button>
+      </template>
     </div>
-    <p v-if="status" class="muted" role="status" style="margin:0;text-align:center;font-weight:700">{{ status }}</p>
-    <div style="flex:1" />
-    <button class="btn pri" @click="download">Télécharger l'image</button>
-    <button class="btn sec" @click="publish">Publier sur mes réseaux</button>
+    <p v-if="!canShareFiles" class="muted hint">
+      WhatsApp, Telegram, X et Facebook : l'image est copiée, puis la page du réseau s'ouvre avec ton lien ; colle l'image dedans. Instagram, Snapchat et TikTok n'ont pas de lien web : ouvre l'app sur ton téléphone pour publier en story.
+    </p>
+
     <div style="display:flex;gap:10px">
-      <button class="btn sec" style="min-height:48px;font-size:14px" @click="remove">Supprimer</button>
-      <button class="btn sec" style="min-height:48px;font-size:14px" @click="report">Signaler</button>
+      <button type="button" class="btn sec" style="min-height:48px;font-size:15px" :disabled="busy" @click="copyImage()"><Icon name="lucide:copy" size="20" aria-hidden="true" />Copier l'image</button>
+      <button type="button" class="btn sec" style="min-height:48px;font-size:15px" :disabled="busy" @click="download"><Icon name="lucide:download" size="20" aria-hidden="true" />Télécharger</button>
+    </div>
+
+    <div style="flex:1" />
+    <div style="display:flex;gap:10px">
+      <button class="btn sec" style="min-height:48px;font-size:14px" @click="remove"><Icon name="lucide:trash-2" size="18" aria-hidden="true" />Supprimer</button>
+      <button class="btn sec" style="min-height:48px;font-size:14px" @click="report"><Icon name="lucide:flag" size="18" aria-hidden="true" />Signaler</button>
     </div>
   </main>
 </template>
 
 <style scoped>
-.sw { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; padding: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.sect { margin: 0; font: 800 15px 'Bricolage Grotesque', 'DM Sans', sans-serif; display: flex; align-items: center; gap: 8px; }
+.hint { margin: -6px 0 0; font-size: 13px; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+
+.stage { position: relative; width: 100%; margin: 0 auto; border-radius: 22px; min-height: 120px; }
+.cardwrap { transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
+.stage.sealed .cardwrap { transform: scale(.94); }
+.stage.opening .cardwrap, .stage.open .cardwrap { transform: scale(1); }
+.seal {
+  position: absolute; inset: 0; border: 0; border-radius: 22px; cursor: pointer; color: #fff; padding: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
+  background: linear-gradient(160deg, rgba(91, 61, 245, .86), rgba(23, 20, 43, .9));
+  -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px);
+  transition: opacity .8s ease, backdrop-filter .8s ease, -webkit-backdrop-filter .8s ease, transform .8s ease;
+}
+.seal:focus-visible { outline: 4px solid var(--sun); outline-offset: -8px; }
+.seal.going { opacity: 0; transform: scale(1.06); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); pointer-events: none; }
+.seal-icon { width: 72px; height: 72px; border-radius: 50%; background: var(--sun); color: var(--ink); display: flex; align-items: center; justify-content: center; animation: pulse 1.8s ease-in-out infinite; }
+.seal-title { font-size: 22px; font-weight: 800; }
+.seal-cta { font-size: 15px; font-weight: 700; background: rgba(255, 255, 255, .18); border-radius: 999px; padding: 8px 16px; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+
+.burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.burst i { position: absolute; left: 0; top: 0; width: var(--w); height: calc(var(--w) * 1.6); border-radius: 2px; opacity: 0; animation: fly .95s cubic-bezier(.15, .7, .3, 1) var(--d) forwards; }
+.flash { position: absolute; left: -160px; top: -160px; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .95), rgba(255, 216, 77, .45) 40%, transparent 70%); opacity: 0; animation: flash .8s ease-out forwards; }
+@keyframes fly { 0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.6); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 90px)) rotate(var(--r)) scale(1); } }
+@keyframes flash { 0% { opacity: .95; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) {
+  .cardwrap, .seal { transition: none; }
+  .seal-icon { animation: none; }
+  .burst { display: none; }
+}
+
+.seg { display: flex; gap: 8px; }
+.segbtn { flex: 1; min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 15px 'DM Sans', sans-serif; padding: 6px; }
+.segbtn span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.segbtn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.segbtn.on span { color: #d9d4f0; }
+.themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (min-width: 400px) { .themes { grid-template-columns: repeat(6, 1fr); } }
+.tbtn { border: 0; background: transparent; padding: 4px; border-radius: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; color: var(--ink); font: 700 11px 'DM Sans', sans-serif; min-width: 0; }
+.tbtn span { overflow-wrap: anywhere; line-height: 1.15; text-align: center; }
+.tbtn.on { box-shadow: 0 0 0 3px var(--brand); background: #fff; }
+.nets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.net { min-height: 48px; font-size: 15px; }
 </style>

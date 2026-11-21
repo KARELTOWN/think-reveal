@@ -16,16 +16,22 @@ useSeoMeta({
 const body = ref('')
 const error = ref('')
 const loading = ref(false)
+const turnstileToken = ref('')
+const widget = ref<{ reset: () => void }>()
 async function send() {
+  if (loading.value) return // évite un double envoi (clics rapprochés)
   error.value = ''
   loading.value = true
   try {
-    await $fetch(`/api/public/${username}`, { method: 'POST', body: { body: body.value } })
+    await $fetch(`/api/public/${username}`, { method: 'POST', body: { body: body.value, turnstileToken: turnstileToken.value } })
     await navigateTo(`/${username}/envoye`)
   } catch (e: any) {
     error.value = e?.data?.statusMessage || "Impossible d'envoyer le message."
   } finally {
     loading.value = false
+    // Un jeton ne sert qu'une fois : on en redemande un (succès ou erreur).
+    turnstileToken.value = ''
+    widget.value?.reset()
   }
 }
 </script>
@@ -38,13 +44,14 @@ async function send() {
         <span class="d" style="font-size:22px;font-weight:800">@{{ owner?.username }}</span>
       </div>
       <div class="panel">
-        <div class="head"><h1 style="margin:0;font-size:20px;font-weight:800">Envoie-moi un message anonyme</h1></div>
+        <div class="head"><h1 style="margin:0;font-size:20px;font-weight:800;display:flex;align-items:center;gap:10px"><Icon name="lucide:message-circle-heart" size="24" aria-hidden="true" style="flex:none" />Envoie-moi un message anonyme</h1></div>
         <form class="stack" style="padding:16px 20px 20px;gap:12px" @submit.prevent="send">
           <label for="m" class="sr">Ton message</label>
           <textarea id="m" v-model="body" maxlength="500" placeholder="Écris ton message ici…" required />
-          <div class="muted" style="display:flex;justify-content:space-between;font-size:13px"><span>Anonyme, @{{ owner?.username }} ne saura pas qui tu es.</span><span>{{ body.length }} / 500</span></div>
-          <p v-if="error" class="err" role="alert">{{ error }}</p>
-          <button class="btn dark" type="submit" :disabled="loading || !body.trim()">{{ loading ? 'Envoi…' : 'Envoyer' }}</button>
+          <div class="muted meta"><span class="anon"><Icon name="lucide:shield-check" size="18" aria-hidden="true" style="flex:none;color:var(--brand-ink)" /><span>Anonyme, @{{ owner?.username }} ne saura pas qui tu es.</span></span><span class="count" aria-live="off">{{ body.length }}&nbsp;/&nbsp;500</span></div>
+          <TurnstileWidget ref="widget" @success="turnstileToken = $event" @expired="turnstileToken = ''" @error="turnstileToken = ''" />
+          <p v-if="error" class="err errline" role="alert"><Icon name="lucide:circle-alert" size="18" aria-hidden="true" style="flex:none" /><span>{{ error }}</span></p>
+          <button class="btn dark" type="submit" :disabled="loading || !body.trim() || !turnstileToken"><Icon :name="loading ? 'lucide:loader-circle' : 'lucide:send'" size="20" aria-hidden="true" :class="{ spin: loading }" />{{ loading ? 'Envoi…' : 'Envoyer' }}</button>
         </form>
       </div>
       <p style="margin:0;font-size:13px;line-height:1.45;text-align:center">Sois respectueux. Les messages de harcèlement ou de haine peuvent être signalés et leur auteur bloqué.</p>
@@ -62,5 +69,12 @@ async function send() {
 .head { background: var(--sun); padding: 16px 20px; }
 textarea { width: 100%; height: 170px; border: 0; resize: none; outline: 0; font: 500 18px/1.4 'DM Sans', sans-serif; color: var(--ink); padding: 0; }
 .cta { background: rgba(255,255,255,.16); color: #fff; border-radius: 18px; min-height: 56px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 700; }
+.meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 13px; }
+.anon { display: flex; align-items: flex-start; gap: 6px; line-height: 1.35; min-width: 0; }
+.count { white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.errline { display: flex; align-items: flex-start; gap: 6px; }
+.spin { animation: thr-spin 1s linear infinite; }
+@keyframes thr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>

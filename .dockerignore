@@ -3,3 +3,7 @@ node_modules
 .output
 .env
 .git
+.github
+.claude
+deploy
+docs

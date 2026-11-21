@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { isIPv6 } from 'node:net'
+import { isIP, isIPv6 } from 'node:net'
 import { and, eq, isNotNull, lt } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { getDb, schema } from '../db'
@@ -18,13 +18,13 @@ export function senderSecret() {
  * pourrait sinon changer d'adresse à volonté pour échapper à la limite et au blocage.
  */
 export function normalizeIp(raw: string) {
-  const ip = raw.split('%')[0]
+  const ip = raw.split('%')[0] ?? raw
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
-  if (mapped) return mapped[1]
+  if (mapped?.[1]) return mapped[1]
   if (!isIPv6(ip)) return ip
   let groups: string[]
   if (ip.includes('::')) {
-    const [head, tail] = ip.split('::')
+    const [head = '', tail = ''] = ip.split('::')
     const left = head ? head.split(':') : []
     const right = tail ? tail.split(':') : []
     groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
@@ -37,9 +37,29 @@ export function hashSender(ip: string, userAgent: string) {
   return createHmac('sha256', senderSecret()).update(`${normalizeIp(ip)}|${userAgent}`).digest('hex')
 }
 
-/** Adresse IP du visiteur (derrière un proxy, lue dans X-Forwarded-For comme auparavant). */
+/**
+ * Nombre de proxys de confiance devant l'app (TRUST_PROXY=true -> 1, ou un nombre). 0 = aucun :
+ * X-Forwarded-For est alors ignoré (n'importe quel client peut le forger).
+ */
+export function trustedProxyHops(raw = process.env.TRUST_PROXY) {
+  const v = (raw ?? '').trim().toLowerCase()
+  if (v === 'true') return 1
+  const n = Number(v)
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
+/** Choisit l'IP du client dans X-Forwarded-For en comptant depuis la droite (chaque proxy de confiance ajoute la sienne). */
+export function pickForwardedIp(header: string | undefined, hops: number) {
+  if (!header || hops < 1) return undefined
+  const list = header.split(',').map((s) => s.trim()).filter(Boolean)
+  const ip = list[Math.max(list.length - hops, 0)]
+  return ip && isIP(ip) ? ip : undefined
+}
+
+/** Adresse IP du visiteur : celle de la socket, sauf si TRUST_PROXY autorise la lecture de X-Forwarded-For. */
 export function clientIp(event: H3Event) {
-  return getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
+  const forwarded = pickForwardedIp(getRequestHeader(event, 'x-forwarded-for'), trustedProxyHops())
+  return forwarded ?? getRequestIP(event) ?? 'unknown'
 }
 
 export function senderHash(event: H3Event) {
@@ -62,5 +82,8 @@ let lastPurge = 0
 export function maybePurgeSenderHashes() {
   if (Date.now() - lastPurge < 60 * 60 * 1000) return
   lastPurge = Date.now()
-  purgeSenderHashes().catch(() => {})
+  purgeSenderHashes().catch((e) => {
+    lastPurge = 0 // échec : on réessaiera à la prochaine requête
+    console.warn(JSON.stringify({ level: 'warn', time: new Date().toISOString(), msg: 'purge des empreintes échouée', error: e instanceof Error ? e.message : String(e) }))
+  })
 }
