@@ -2,6 +2,8 @@ import { and, eq, gt, count } from 'drizzle-orm'
 import { getDb, schema } from '../../db'
 import { senderHash, maybePurgeSenderHashes } from '../../utils/privacy'
 import { isSenderBlocked } from '../../utils/moderation'
+import { allowLinks, containsLink } from '../../utils/content'
+import { badRequest, readJsonObject, USERNAME_RE } from '../../utils/validate'
 import { scheduleNewMessagesMail } from '../../queue/mail'
 import { publishToUser } from '../../utils/realtime'
 
@@ -10,14 +12,23 @@ const WINDOW_MS = 10 * 60 * 1000
 const MAX_PER_WINDOW = 5
 
 export default defineEventHandler(async (event) => {
-  const username = String(getRouterParam(event, 'username')).toLowerCase()
-  const { body } = await readBody(event)
-  const text = String(body ?? '').trim()
-  if (!text) throw createError({ statusCode: 400, statusMessage: 'Écris un message.' })
-  if (text.length > MAX_LEN) throw createError({ statusCode: 400, statusMessage: `${MAX_LEN} caractères maximum.` })
+  const username = String(getRouterParam(event, 'username') ?? '').toLowerCase()
+  const notFound = () => createError({ statusCode: 404, statusMessage: 'Utilisateur introuvable.' })
+  if (!USERNAME_RE.test(username)) throw notFound()
+  const payload = await readJsonObject(event)
+  if (typeof payload.body !== 'string') throw badRequest('Écris un message.')
+  const text = payload.body.trim()
+  if (!text) throw badRequest('Écris un message.')
+  if (text.length > MAX_LEN) throw badRequest(`${MAX_LEN} caractères maximum.`)
+  if (!allowLinks() && containsLink(text)) throw badRequest('Les liens ne sont pas autorisés dans les messages.')
   const db = await getDb()
-  const [u] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.username, username)).limit(1)
-  if (!u) throw createError({ statusCode: 404, statusMessage: 'Utilisateur introuvable.' })
+  // Pseudo inconnu et lien désactivé : même réponse.
+  const [u] = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(and(eq(schema.users.username, username), eq(schema.users.linkDisabled, false)))
+    .limit(1)
+  if (!u) throw notFound()
   const hash = senderHash(event)
   maybePurgeSenderHashes()
   if (await isSenderBlocked(u.id, hash)) throw createError({ statusCode: 403, statusMessage: 'Tu ne peux plus envoyer de message à ce lien.' })

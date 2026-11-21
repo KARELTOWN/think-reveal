@@ -4,6 +4,8 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
   username: text('username').unique(),
+  // Lien public désactivé temporairement par son propriétaire (la page et l'API répondent comme s'il n'existait pas).
+  linkDisabled: boolean('link_disabled').notNull().default(false),
   // Dernier mail de notification « nouveaux messages » envoyé à cet utilisateur.
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

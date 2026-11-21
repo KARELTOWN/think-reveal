@@ -1,0 +1,69 @@
+# Production : aucun port exposé pour postgres / redis / mailpit, aucun identifiant par défaut.
+# Usage : docker compose -f docker-compose.prod.yaml --env-file .env up -d --build
+# Variables obligatoires (le démarrage échoue si absentes) : POSTGRES_USER, POSTGRES_PASSWORD,
+# POSTGRES_DB, REDIS_PASSWORD, SMTP_HOST, ainsi que NUXT_SESSION_PASSWORD, SENDER_HASH_SECRET,
+# OTP_HASH_SECRET dans .env. REDIS_PASSWORD : utiliser une valeur hexadécimale (elle est insérée dans REDIS_URL).
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER obligatoire}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB obligatoire}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD obligatoire}
+    command: ['sh', '-c', 'exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      retries: 10
+
+  # Boîte de capture de mails pour une préproduction : `--profile mailtest` et SMTP_HOST=mailpit.
+  # En production réelle, utiliser un vrai serveur SMTP (SMTP_HOST / SMTP_USER / SMTP_PASS).
+  mailpit:
+    profiles: [mailtest]
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ['npm', 'run', 'worker']
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST obligatoire}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  app:
+    build: .
+    restart: unless-stopped
+    command: ['node', '.output/server/index.mjs']
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    # Seul le port de l'app, lié à la boucle locale : à placer derrière un reverse proxy HTTPS.
+    ports: ['127.0.0.1:3000:3000']
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:

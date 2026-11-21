@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { getDb, schema } from '../db'
 import { enqueueMail } from '../queue/mail'
@@ -21,8 +21,14 @@ export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 export const isEmail = (v: unknown): v is string =>
   typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 
-const hash = (email: string, code: string) =>
-  createHash('sha256').update(`${email}:${code}:${process.env.NUXT_SESSION_PASSWORD ?? ''}`).digest('hex')
+/** Clé dédiée au hash des codes (32 caractères minimum), distincte de la clé de session. */
+export function otpSecret() {
+  const secret = process.env.OTP_HASH_SECRET
+  if (!secret || secret.length < 32) throw new Error('OTP_HASH_SECRET manquant ou trop court (32 caractères minimum).')
+  return secret
+}
+
+export const hash = (email: string, code: string) => createHmac('sha256', otpSecret()).update(`${email}:${code}`).digest('hex')
 
 export function generateCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0')

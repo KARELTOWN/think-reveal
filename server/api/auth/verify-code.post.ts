@@ -1,10 +1,11 @@
 import { isEmail, normalizeEmail, verifyCode } from '../../utils/otp'
 import { clientIp } from '../../utils/privacy'
 import { applyRetryAfter, enforceRateLimit } from '../../utils/rateLimit'
+import { badRequest, readJsonObject } from '../../utils/validate'
 
 export default defineEventHandler(async (event) => {
-  const { email, code } = (await readBody(event)) ?? {}
-  if (!isEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code)) throw createError({ statusCode: 400, statusMessage: 'Code invalide ou expiré.' })
+  const { email, code } = await readJsonObject(event)
+  if (!isEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code)) throw badRequest('Code invalide ou expiré.')
   const ip = clientIp(event)
   const mail = normalizeEmail(email)
   await enforceRateLimit(event, [

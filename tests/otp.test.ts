@@ -4,11 +4,33 @@ vi.stubGlobal('createError', (e: any) => Object.assign(new Error(e.statusMessage
 const sent: any[] = []
 vi.mock('../server/queue/mail', () => ({ enqueueMail: async (j: any) => void sent.push(j) }))
 process.env.NUXT_SESSION_PASSWORD = 'x'.repeat(32)
+process.env.OTP_HASH_SECRET = 'o'.repeat(32)
 
 const { setRateStore, createMemoryStore } = await import('../server/utils/rateLimit')
 setRateStore(createMemoryStore()) // pas de Redis réel : compteurs d'échecs isolés par exécution
-const { issueCode, verifyCode } = await import('../server/utils/otp')
+const { issueCode, verifyCode, hash } = await import('../server/utils/otp')
 const code = () => /\b(\d{6})\b/.exec(sent.at(-1).text)![1]
+
+describe('hash OTP (HMAC, clé dédiée)', () => {
+  it('est déterministe, dépend de la clé et ne dépend pas de la clé de session', () => {
+    const a = hash('a@b.com', '123456')
+    expect(a).toMatch(/^[0-9a-f]{64}$/)
+    expect(hash('a@b.com', '123456')).toBe(a)
+    expect(hash('a@b.com', '123457')).not.toBe(a)
+    process.env.NUXT_SESSION_PASSWORD = 'y'.repeat(32)
+    expect(hash('a@b.com', '123456')).toBe(a)
+    process.env.OTP_HASH_SECRET = 'p'.repeat(32)
+    expect(hash('a@b.com', '123456')).not.toBe(a)
+    process.env.OTP_HASH_SECRET = 'o'.repeat(32)
+  })
+  it('refuse une clé absente ou trop courte', () => {
+    process.env.OTP_HASH_SECRET = 'court'
+    expect(() => hash('a@b.com', '123456')).toThrow(/OTP_HASH_SECRET/)
+    delete process.env.OTP_HASH_SECRET
+    expect(() => hash('a@b.com', '123456')).toThrow(/OTP_HASH_SECRET/)
+    process.env.OTP_HASH_SECRET = 'o'.repeat(32)
+  })
+})
 
 describe('otp', () => {
   beforeEach(() => void (sent.length = 0))
