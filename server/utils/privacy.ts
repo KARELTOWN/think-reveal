@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { isIPv6 } from 'node:net'
+import { isIP, isIPv6 } from 'node:net'
 import { and, eq, isNotNull, lt } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { getDb, schema } from '../db'
@@ -37,9 +37,29 @@ export function hashSender(ip: string, userAgent: string) {
   return createHmac('sha256', senderSecret()).update(`${normalizeIp(ip)}|${userAgent}`).digest('hex')
 }
 
-/** Adresse IP du visiteur (derrière un proxy, lue dans X-Forwarded-For comme auparavant). */
+/**
+ * Nombre de proxys de confiance devant l'app (TRUST_PROXY=true -> 1, ou un nombre). 0 = aucun :
+ * X-Forwarded-For est alors ignoré (n'importe quel client peut le forger).
+ */
+export function trustedProxyHops(raw = process.env.TRUST_PROXY) {
+  const v = (raw ?? '').trim().toLowerCase()
+  if (v === 'true') return 1
+  const n = Number(v)
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
+/** Choisit l'IP du client dans X-Forwarded-For en comptant depuis la droite (chaque proxy de confiance ajoute la sienne). */
+export function pickForwardedIp(header: string | undefined, hops: number) {
+  if (!header || hops < 1) return undefined
+  const list = header.split(',').map((s) => s.trim()).filter(Boolean)
+  const ip = list[Math.max(list.length - hops, 0)]
+  return ip && isIP(ip) ? ip : undefined
+}
+
+/** Adresse IP du visiteur : celle de la socket, sauf si TRUST_PROXY autorise la lecture de X-Forwarded-For. */
 export function clientIp(event: H3Event) {
-  return getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
+  const forwarded = pickForwardedIp(getRequestHeader(event, 'x-forwarded-for'), trustedProxyHops())
+  return forwarded ?? getRequestIP(event) ?? 'unknown'
 }
 
 export function senderHash(event: H3Event) {

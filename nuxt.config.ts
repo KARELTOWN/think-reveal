@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     // Session : cookie de connexion valable 7 jours, puis déconnexion (il faut redemander un code).
-    session: { maxAge: 60 * 60 * 24 * 7, cookie: { sameSite: 'lax' } },
+    session: { maxAge: 60 * 60 * 24 * 7, cookie: { sameSite: 'lax', httpOnly: true, secure: process.env.NODE_ENV === 'production' } },
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
       siteName: 'ThinkReveal',
