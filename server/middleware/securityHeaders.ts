@@ -6,11 +6,12 @@
 export function buildCsp(dev: boolean) {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",
-    `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+    `connect-src 'self' https://challenges.cloudflare.com${dev ? ' ws: wss:' : ''}`,
+    "frame-src https://challenges.cloudflare.com",  // widget Cloudflare Turnstile
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",

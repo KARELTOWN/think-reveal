@@ -39,6 +39,20 @@ async function deleteAccount() {
     accountError.value = e?.data?.statusMessage || 'Suppression impossible.'
   }
 }
+
+// Déconnexion de tous les appareils (révocation des sessions).
+const revoking = ref(false)
+async function logoutAll() {
+  if (!confirm('Me déconnecter de tous mes appareils, y compris celui-ci ?')) return
+  revoking.value = true
+  try {
+    await $fetch('/api/auth/logout-all', { method: 'POST' })
+  } catch {
+    // Session déjà expirée : le résultat est le même, on retourne à l'accueil.
+  }
+  await clear()
+  await navigateTo('/')
+}
 </script>
 
 <template>
@@ -67,6 +81,9 @@ async function deleteAccount() {
       <a href="/api/account/export" download class="btn sec" style="min-height:48px;font-size:14px">Exporter mes données</a>
       <button class="btn sec" style="min-height:48px;font-size:14px;color:#c0262d" @click="deleteAccount">Supprimer mon compte</button>
       <p v-if="accountError" role="alert" style="margin:0;color:#c0262d;font-size:14px">{{ accountError }}</p>
+      <span class="muted" style="font-size:13px;font-weight:700">Sécurité</span>
+      <p class="muted" style="margin:0;font-size:14px;line-height:1.45">Cela ferme la session de tous tes appareils, y compris celui-ci.</p>
+      <button class="btn sec" style="min-height:48px;font-size:14px" :disabled="revoking" @click="logoutAll">Me déconnecter partout</button>
     </section>
     <div style="flex:1" />
     <AppTabs />

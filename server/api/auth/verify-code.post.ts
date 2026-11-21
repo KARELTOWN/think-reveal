@@ -17,6 +17,6 @@ export default defineEventHandler(async (event) => {
     applyRetryAfter(event, e)
     throw e
   })
-  await setUserSession(event, { user: { id: user.id, email: user.email, username: user.username } })
+  await setUserSession(event, { user: { id: user.id, email: user.email, username: user.username, sessionVersion: user.sessionVersion } })
   return { needsUsername: !user.username }
 })

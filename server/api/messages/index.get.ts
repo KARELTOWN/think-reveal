@@ -9,7 +9,7 @@ const CURSOR_RE = /^(\d{4}-\d{2}-\d{2}[ T][0-9:.]+(?:Z|[+-]\d{2}(?::?\d{2})?)?)\
 // Ne renvoie jamais senderHash : l'anonymat est total.
 // Pagination par curseur : ?limit=30&before=<nextCursor de la page précédente>, du plus récent au plus ancien.
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireValidSession(event)
   const q = getQuery(event)
   const limit = Math.min(MAX_LIMIT, Math.max(1, Math.trunc(Number(q.limit)) || DEFAULT_LIMIT))
   let cursor: { at: string; id: string } | undefined

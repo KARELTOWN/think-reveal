@@ -61,6 +61,12 @@ Le `POST` répond 200 dès que le mail est mis dans la file : c'est le **worker*
 - Compte : `GET /api/account/export` (export JSON), `DELETE /api/account` (suppression, messages et blocages en cascade). Boutons dans « Mon lien ».
 - Production : `docker compose -f docker-compose.prod.yaml --env-file .env up -d --build` (aucun port exposé pour postgres/redis, mot de passe Redis, variables obligatoires).
 
+## Révocation des sessions
+
+- Chaque utilisateur a un `session_version` (table `users`), copié dans le cookie à la connexion. À chaque requête authentifiée (`requireValidSession`, et `GET /api/_auth/session` via le hook `fetch`), la version du cookie est comparée à celle de la base : si elle diffère ou si le compte n'existe plus, le cookie est effacé et la réponse est 401. Un cookie émis avant ce mécanisme (sans version) vaut 0.
+- « Me déconnecter partout » (page *Mon lien*, `POST /api/auth/logout-all`) incrémente atomiquement `session_version` : tous les cookies existants, volés ou non, deviennent inutilisables immédiatement, appareil courant compris.
+- Les flux temps réel (SSE) ouverts de l'utilisateur sont fermés par un événement Redis `revoked`.
+
 ## Mails : réessais
 
 Les notifications de nouveaux messages sont regroupées : un seul mail par fenêtre de `NOTIFY_DELAY_MS` (5 min).

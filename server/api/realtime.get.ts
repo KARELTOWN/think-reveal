@@ -8,7 +8,7 @@ const openStreams = new Map<string, Array<{ close: () => Promise<void> | void }>
 
 // Flux SSE privé : n'envoie que les événements de l'utilisateur connecté.
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireValidSession(event)
   setResponseHeader(event, 'X-Accel-Buffering', 'no') // nginx : ne pas mettre le flux en tampon
   const stream = createEventStream(event)
 
@@ -20,6 +20,11 @@ export default defineEventHandler(async (event) => {
   while (list.length > MAX_STREAMS_PER_USER) void Promise.resolve(list.shift()!.close()).catch(() => {})
 
   const unsubscribe = await subscribeToUser(user.id, (e) => {
+    if (e.type === 'revoked') {
+      // Sessions révoquées : on coupe le flux ; la reconnexion du client recevra un 401.
+      void stream.close()
+      return
+    }
     stream.push({ event: e.type, data: JSON.stringify({ id: e.id, createdAt: e.createdAt }) })
   })
   // Après une coupure Redis, des événements ont pu être perdus : 'ready' fait recharger le client.

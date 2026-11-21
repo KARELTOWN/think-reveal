@@ -8,7 +8,7 @@ const WINDOW_MS = 10 * 60 * 1000
 const RESERVED = new Set(['api', 'auth', 'blog', 'messages', 'pseudo', 'verify', 'admin', 'sitemap', 'robots', 'lien', 'settings', 'confidentialite', 'conditions', 'cgu', 'mentions-legales'])
 
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event)
+  const session = await requireValidSession(event)
   // Freine l'énumération des pseudos (le 409 « déjà pris » est inévitable pour choisir un pseudo).
   if (tooManyAttempts(`username:${session.user.id}`, MAX_ATTEMPTS, WINDOW_MS))
     throw createError({ statusCode: 429, statusMessage: 'Trop de tentatives, réessaie dans quelques minutes.' })
@@ -25,6 +25,6 @@ export default defineEventHandler(async (event) => {
     if (e?.code === '23505' || e?.cause?.code === '23505') throw createError({ statusCode: 409, statusMessage: 'Ce pseudo est déjà pris.' })
     throw e
   }
-  await setUserSession(event, { user: { ...session.user, username: name } })
+  await setUserSession(event, { user: { ...session.user, username: name, sessionVersion: session.user.sessionVersion ?? 0 } })
   return { username: name }
 })

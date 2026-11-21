@@ -38,7 +38,7 @@ useSeoMeta({
     <h2>Signalement, blocage et limites</h2>
     <ul>
       <li>Quand un destinataire signale un message, l'expéditeur est bloqué pour ce destinataire uniquement : il ne peut plus lui écrire.</li>
-      <li>Le nombre de messages qu'un même expéditeur peut envoyer est limité (actuellement 5 messages par période de 10 minutes).</li>
+      <li>Le nombre de messages qu'un même expéditeur peut envoyer est limité (actuellement 10 messages par période de 10 minutes).</li>
       <li>Une fois l'empreinte supprimée (après 24 heures), un message non signalé ne permet plus de bloquer son expéditeur.</li>
     </ul>
 
